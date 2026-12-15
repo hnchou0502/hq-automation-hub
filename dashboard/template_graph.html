@@ -1,0 +1,872 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>HQ 事業總覽</title>
+<style>
+  :root{
+    --bg:#0b1020; --panel:#131a2e; --panel2:#1a2340; --line:#2a3556;
+    --text:#e7ecf7; --dim:#8a94ad; --accent:#8b7cf6;
+    --green:#22c55e; --amber:#eab308; --red:#ef4444; --gray:#64748b; --infra:#475569;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html,body{height:100%; overflow:hidden;}
+  body{
+    background:var(--bg); color:var(--text);
+    font-family:"Segoe UI","Microsoft JhengHei","PingFang TC",system-ui,sans-serif;
+    display:flex; flex-direction:column;
+  }
+  header{
+    padding:10px 16px 8px; border-bottom:1px solid var(--line);
+    background:linear-gradient(180deg,#0e1530,#0b1020);
+    flex:0 0 auto;
+  }
+  .row{display:flex; align-items:center; gap:12px; flex-wrap:wrap;}
+  h1{font-size:18px; letter-spacing:1px;}
+  .meta{color:var(--dim); font-size:12px;}
+  .chips{display:flex; gap:8px; flex-wrap:wrap; margin-top:8px;}
+  .chip{
+    font-size:12px; padding:3px 10px; border-radius:999px;
+    border:1px solid var(--line); background:var(--panel); color:var(--text);
+  }
+  .chip b{font-weight:700;}
+  .chip.red{border-color:#7f1d1d; background:#2a1215; color:#fca5a5;}
+  .chip.amber{border-color:#713f12; background:#261c0a; color:#fde68a;}
+  .focus{
+    margin-top:8px; font-size:13px; color:#fbd38d;
+    background:#221a0b; border:1px solid #4a3a12; border-radius:8px; padding:6px 10px;
+  }
+  main{flex:1 1 auto; display:flex; min-height:0;}
+  #stage{flex:1 1 auto; position:relative; min-width:0;}
+  svg{width:100%; height:100%; display:block; cursor:grab;}
+  svg.panning{cursor:grabbing;}
+  aside{
+    flex:0 0 340px; border-left:1px solid var(--line); background:var(--panel);
+    overflow-y:auto; padding:14px; font-size:13px;
+  }
+  aside h2{font-size:15px; margin-bottom:6px;}
+  aside h3{font-size:12px; color:var(--dim); margin:12px 0 4px; letter-spacing:1px;}
+  aside .light{font-size:14px;}
+  aside p{line-height:1.55; margin-bottom:4px; word-break:break-word;}
+  aside .dim{color:var(--dim);}
+  .doc{
+    display:flex; justify-content:space-between; gap:8px; padding:4px 6px;
+    border-radius:6px; text-decoration:none; color:var(--text);
+  }
+  .doc:hover{background:var(--panel2);}
+  .doc .d{color:var(--dim); font-size:11px; white-space:nowrap;}
+  .doc.stale .d{color:#f59e0b;}
+  .warn{color:#fca5a5;}
+  .ok{color:#86efac;}
+  .legend{display:flex; gap:10px; flex-wrap:wrap; margin-top:6px; font-size:11px; color:var(--dim);}
+  .legend span{display:inline-flex; align-items:center; gap:4px;}
+  .dot{width:9px; height:9px; border-radius:50%; display:inline-block;}
+  label.toggle{font-size:12px; color:var(--dim); display:inline-flex; gap:5px; align-items:center; cursor:pointer;}
+  #tip{
+    position:absolute; pointer-events:none; display:none; max-width:280px;
+    background:#0d1329ee; border:1px solid var(--line); border-radius:8px;
+    padding:8px 10px; font-size:12px; line-height:1.5; z-index:5;
+  }
+  /* 文字一律描邊墊底：壓在連線或別的節點上時還讀得到 */
+  .nodelabel,.sublabel,.edgelabel,.doclabel{
+    paint-order:stroke; stroke:var(--bg); stroke-width:3px; stroke-linejoin:round;
+  }
+  .nodelabel{fill:var(--text); font-size:12px; text-anchor:middle; pointer-events:none;}
+  .sublabel{fill:var(--dim); font-size:10px; text-anchor:middle; pointer-events:none;}
+  .edgelabel{fill:var(--dim); font-size:9.5px; text-anchor:middle; pointer-events:none; opacity:.85;}
+  .badge{font-size:10px; pointer-events:none;}
+  .doclabel{fill:#c9d4ee; font-size:9px; text-anchor:middle; pointer-events:none;}
+  .hint{color:var(--dim); font-size:12px; line-height:1.7;}
+  /* ---------- HQ 指揮環（四院＋分析；固定在舞台左上，不參與平移縮放） ---------- */
+  #hqring{
+    position:absolute; left:12px; top:10px; z-index:4; width:196px;
+    background:#0d1329d9; border:1px solid var(--line); border-radius:12px;
+    padding:8px 8px 4px; backdrop-filter:blur(2px);
+  }
+  #hqring svg{width:180px; height:180px; cursor:default;}
+  #hqring .seg{cursor:pointer; transition:opacity .15s;}
+  #hqring .seg:hover{opacity:.75;}
+  #hqring .seglabel{font-size:13px; font-weight:700; text-anchor:middle; pointer-events:none;
+    paint-order:stroke; stroke:var(--bg); stroke-width:3px; stroke-linejoin:round; fill:var(--text);}
+  #hqring .segcount{font-size:9.5px; text-anchor:middle; pointer-events:none; fill:var(--dim);
+    paint-order:stroke; stroke:var(--bg); stroke-width:3px;}
+  #hqring .hqcenter{cursor:pointer;}
+  #hqring .hqcenter:hover circle{opacity:.8;}
+  #hqring .ringnote{font-size:10px; color:var(--dim); text-align:center; padding:2px 0 3px;}
+  #hqring.halted{border-color:var(--red); box-shadow:0 0 12px #ef444455;}
+  @keyframes hqblink{0%,100%{opacity:1;}50%{opacity:.35;}}
+  .blink{animation:hqblink 1.1s ease-in-out infinite;}
+  .cardrow{display:flex; justify-content:space-between; gap:8px; padding:4px 6px;
+    border-radius:6px; align-items:baseline;}
+  .cardrow:hover{background:var(--panel2);}
+  .cardrow .cid{font-weight:600; white-space:nowrap;}
+  .cardrow .cmeta{color:var(--dim); font-size:11px; white-space:nowrap;}
+  .statepill{display:inline-block; font-size:10px; padding:1px 7px; border-radius:999px;
+    border:1px solid var(--line); color:var(--dim); margin-right:4px;}
+</style>
+</head>
+<body>
+<header>
+  <div class="row">
+    <h1>🗺️ HQ 事業總覽</h1>
+    <span class="meta" id="meta"></span>
+    <span style="flex:1"></span>
+    <label class="toggle"><input type="checkbox" id="hqEdges">顯示 hq→全專案總覽線</label>
+  </div>
+  <div class="chips" id="chips"></div>
+  <div class="focus" id="focus"></div>
+  <div class="legend" id="legend"></div>
+</header>
+<main>
+  <div id="stage">
+    <svg id="svg"></svg>
+    <div id="hqring"></div>
+    <div id="tip"></div>
+  </div>
+  <aside id="side"></aside>
+</main>
+<script>
+const DATA = /*__DATA__*/null;
+
+/* ---------- 基本資料整備 ---------- */
+const LIGHT_COLOR = {"🟢":"var(--green)","🟡":"var(--amber)","🔴":"var(--red)","⏸️":"var(--gray)"};
+function lightOf(n){
+  const l = n.portfolio ? n.portfolio.light : null;
+  for(const k in LIGHT_COLOR) if(l && l.indexOf(k)>=0) return k;
+  return null;
+}
+function colorOf(n){
+  const k = lightOf(n);
+  return k ? LIGHT_COLOR[k] : "var(--infra)";
+}
+const nodes = DATA.nodes.map(n => Object.assign({}, n));
+const byId = {}; nodes.forEach(n => byId[n.id] = n);
+let edges = DATA.edges.map(e => ({s:byId[e.source], t:byId[e.target], label:e.label}));
+const hqOverviewEdges = nodes
+  .filter(n => n.id !== "hq" && n.repo)
+  .map(n => ({s:byId["hq"], t:n, label:"", overview:true}));
+
+/* ---------- 版面：照公司藍圖五部門劃固定區塊（＋左側個人主軸區） ----------
+   佈局（畫布比例）：左＝升學（非公司）直欄；右上＝總部/營運橫幅；
+   右下＝投資/產品/媒體/財務四部並列。節點被強錨定＋夾在自己部門框內。 */
+const ZONE_FRAC = {
+  advance: {x0:.015, y0:.36, x1:.225, y1:.97},   /* y0 讓位給左上角的 HQ 指揮環（固定 210px 高） */
+  hqops:   {x0:.245, y0:.05, x1:.985, y1:.32},
+  invest:  {x0:.245, y0:.36, x1:.425, y1:.97},
+  product: {x0:.43,  y0:.36, x1:.61,  y1:.97},
+  media:   {x0:.615, y0:.36, x1:.795, y1:.97},
+  finance: {x0:.80,  y0:.36, x1:.985, y1:.97}
+};
+const zones = {};
+function layoutZones(w,h){
+  for(const g in DATA.groups){
+    const f = ZONE_FRAC[g] || {x0:.3,y0:.3,x1:.7,y1:.7};
+    zones[g] = {x0:f.x0*w, y0:f.y0*h, x1:f.x1*w, y1:f.y1*h};
+    zones[g].cx = (zones[g].x0+zones[g].x1)/2;
+    zones[g].cy = (zones[g].y0+zones[g].y1)/2;
+  }
+}
+const svg = document.getElementById("svg");
+// 視口下限：極小/背景視窗（clientWidth 可能只有個位數）會讓部門框比節點小，佈局翻轉
+function viewport(){
+  return [Math.max(svg.clientWidth||0, 1100), Math.max(svg.clientHeight||0, 640)];
+}
+let [W,H] = viewport();
+layoutZones(W,H);
+
+/* 部門內的固定槽位。全部錨在框心 → 錨定力(0.03d)遠大於斥力(3600/d²)，
+   平衡點只有 ~62px，節點連同兩行標籤會疊死（2026-08-09 Mac 實測）。
+   欄數由框的長寬比決定：扁框排成一列，直框疊成一行。 */
+const SLOT_TITLE = 26;            // 區塊標題列高度，槽位不佔
+const SEP_PAD = 18;               // 兩節點外緣之間至少留幾 px（水平基準）
+const SEP_Y   = 1.9;              // 垂直間距要求＝水平的幾倍（標籤在節點下方）
+function assignSlots(){
+  const byGroup = {};
+  nodes.forEach(n => (byGroup[n.group] = byGroup[n.group] || []).push(n));
+  for(const g in byGroup){
+    const list = byGroup[g], z = zones[g];
+    if(!z){ list.forEach(n=>{ n.slotX=W/2; n.slotY=H/2; }); continue; }
+    const w = z.x1-z.x0, h = Math.max(z.y1-z.y0-SLOT_TITLE, 1);
+    const cols = Math.max(1, Math.min(list.length, Math.round(Math.sqrt(list.length*w/h))));
+    const rows = Math.ceil(list.length/cols);
+    list.forEach((n,i)=>{
+      n.slotX = z.x0 + w*((i%cols)+0.5)/cols;
+      n.slotY = z.y0 + SLOT_TITLE + h*(Math.floor(i/cols)+0.5)/rows;
+    });
+  }
+}
+nodes.forEach(n=>{ n.vx = 0; n.vy = 0; n.r = n.repo ? 26 : 22; });
+assignSlots();
+nodes.forEach(n=>{ n.x = n.slotX; n.y = n.slotY; });
+
+/* ---------- 文件衛星節點（點選專案時展開） ---------- */
+let satellites = [], satEdges = [];
+function spawnSatellites(n){
+  satellites = []; satEdges = [];
+  (n.docs||[]).forEach((d,i)=>{
+    const a = i*2*Math.PI/(n.docs.length);
+    const s = {
+      id:n.id+"//"+d.path, doc:d, parent:n, r:9,
+      x:n.x+70*Math.cos(a), y:n.y+70*Math.sin(a), vx:0, vy:0
+    };
+    satellites.push(s); satEdges.push({s:n, t:s, sat:true});
+  });
+}
+
+/* ---------- SVG 繪製 ---------- */
+const NS = "http://www.w3.org/2000/svg";
+const root = document.createElementNS(NS,"g"); svg.appendChild(root);
+const zoneLayer = document.createElementNS(NS,"g");
+const edgeLayer = document.createElementNS(NS,"g");
+const nodeLayer = document.createElementNS(NS,"g");
+root.appendChild(zoneLayer); root.appendChild(edgeLayer); root.appendChild(nodeLayer);
+let view = {x:0,y:0,k:1};
+function applyView(){ root.setAttribute("transform",
+  `translate(${view.x},${view.y}) scale(${view.k})`); }
+
+function el(name, attrs, parent){
+  const e = document.createElementNS(NS,name);
+  for(const k in attrs) e.setAttribute(k, attrs[k]);
+  (parent||nodeLayer).appendChild(e); return e;
+}
+
+function groupColor(n){ return (DATA.groups[n.group]||{}).color || "#666"; }
+
+function drawZones(){
+  zoneLayer.innerHTML = "";
+  for(const g in DATA.groups){
+    const z = zones[g], meta = DATA.groups[g];
+    if(!z) continue;
+    el("rect",{x:z.x0, y:z.y0, width:z.x1-z.x0, height:z.y1-z.y0, rx:14,
+      fill:meta.color, "fill-opacity":0.045,
+      stroke:meta.color, "stroke-opacity":meta.personal?0.5:0.3,
+      "stroke-width":1.5, "stroke-dasharray":meta.personal?"7 5":""}, zoneLayer);
+    const t = el("text",{x:z.x0+12, y:z.y0+20, fill:meta.color,
+      "font-size":"13", "font-weight":"700", opacity:0.9}, zoneLayer);
+    t.textContent = meta.label;
+  }
+}
+function buildScene(){
+  edgeLayer.innerHTML = ""; nodeLayer.innerHTML = "";
+  drawZones();
+  const activeEdges = edges.concat(showHq ? hqOverviewEdges : [], satEdges);
+  activeEdges.forEach(e=>{
+    e.line = el("line", {stroke: e.sat ? "#3b4a76" : (e.overview ? "#26304f" : "#44518075"),
+      "stroke-width": e.sat?1:(e.overview?1:1.6),
+      "stroke-dasharray": (e.overview||e.sat)?"4 4":""}, edgeLayer);
+    if(e.label){
+      e.text = el("text", {class:"edgelabel"}, edgeLayer);
+      e.text.textContent = e.label;
+    }
+  });
+  nodes.forEach(n=>{
+    n.gEl = el("g",{cursor:"pointer"});
+    const missing = n.repo && (!n.git || !n.git.exists);
+    if(n.repo){
+      n.circle = el("circle",{r:n.r, fill:colorOf(n), "fill-opacity":missing?0.25:0.9,
+        stroke:groupColor(n), "stroke-width":3,
+        "stroke-dasharray":missing?"5 4":""}, n.gEl);
+    }else{
+      n.circle = el("rect",{x:-n.r,y:-n.r,width:n.r*2,height:n.r*2,rx:7,
+        fill:"var(--infra)","fill-opacity":0.8, stroke:groupColor(n),"stroke-width":3}, n.gEl);
+    }
+    const lbl = el("text",{class:"nodelabel", y:n.r+15}, n.gEl); lbl.textContent = n.label;
+    const sub = el("text",{class:"sublabel", y:n.r+28}, n.gEl); sub.textContent = n.id!==n.label?n.id:"";
+    // 徽章：髒工作樹 / 領先落後 / 文件發霉 / 本機沒有
+    const badges = [];
+    const g = n.git||{};
+    if(g.status_error) badges.push(["狀態?","#fbbf24"]);
+    if(g.dirty) badges.push(["⚠"+g.dirty,"#fbbf24"]);
+    if(g.behind) badges.push(["↓"+g.behind,"#f87171"]);
+    if(g.ahead) badges.push(["↑"+g.ahead,"#93c5fd"]);
+    if(n.doc_age_days > DATA.stale_days) badges.push(["🕸","#9ca3af"]);
+    if(missing) badges.push(["無本機","#9ca3af"]);
+    badges.forEach((b,i)=>{
+      const t = el("text",{class:"badge", x:n.r-2, y:-n.r+4+i*13, fill:b[1]}, n.gEl);
+      t.textContent = b[0];
+    });
+    n.gEl.addEventListener("pointerdown", ev=>startDrag(ev,n));
+    n.gEl.addEventListener("pointerenter", ev=>showTip(ev,n));
+    n.gEl.addEventListener("pointermove", ev=>moveTip(ev));
+    n.gEl.addEventListener("pointerleave", hideTip);
+  });
+  satellites.forEach(s=>{
+    s.gEl = el("g",{cursor:"pointer"});
+    s.circle = el("circle",{r:s.r, fill:"#233158", stroke:"#54689f","stroke-width":1.5}, s.gEl);
+    const t = el("text",{class:"doclabel", y:s.r+11}, s.gEl);
+    t.textContent = s.doc.path.split("/").pop();
+    s.gEl.addEventListener("pointerdown", ev=>startDrag(ev,s));
+    s.gEl.addEventListener("dblclick", ()=>window.open("file:///"+s.doc.abs.replace(/\\/g,"/"),"_blank"));
+    s.gEl.addEventListener("pointerenter", ev=>showTip(ev,null,s));
+    s.gEl.addEventListener("pointerleave", hideTip);
+  });
+  scene = {activeEdges};
+}
+let scene, showHq = false;
+
+/* ---------- 物理模擬（簡化力導向） ---------- */
+let alpha = 1;
+function tick(){
+  const all = nodes.concat(satellites);
+  // 斥力
+  for(let i=0;i<all.length;i++) for(let j=i+1;j<all.length;j++){
+    const a=all[i], b=all[j];
+    let dx=b.x-a.x, dy=b.y-a.y, d2=dx*dx+dy*dy;
+    if(d2<1) {dx=(Math.random()-0.5); dy=(Math.random()-0.5); d2=1;}
+    const d=Math.sqrt(d2);
+    const small = a.doc||b.doc;
+    const f = (small?900:3600)/d2;
+    const fx=dx/d*f, fy=dy/d*f;
+    a.vx-=fx; a.vy-=fy; b.vx+=fx; b.vy+=fy;
+  }
+  // 邊彈簧
+  scene.activeEdges.forEach(e=>{
+    const rest = e.sat?62:(e.overview?230:150);
+    const k = e.sat?0.06:(e.overview?0.002:0.006);   // 跨部門的邊不能把節點拉出框，錨定優先
+    let dx=e.t.x-e.s.x, dy=e.t.y-e.s.y;
+    const d=Math.sqrt(dx*dx+dy*dy)||1;
+    const f=k*(d-rest);
+    const fx=dx/d*f, fy=dy/d*f;
+    e.s.vx+=fx; e.s.vy+=fy; e.t.vx-=fx; e.t.vy-=fy;
+  });
+  // 部門區塊強錨定（錨到各自槽位，不是框心）
+  nodes.forEach(n=>{
+    if(n.slotX == null) return;
+    n.vx+=(n.slotX-n.x)*0.03; n.vy+=(n.slotY-n.y)*0.03;
+  });
+  // 積分＋阻尼
+  all.forEach(n=>{
+    if(n===dragNode) { n.vx=0; n.vy=0; return; }
+    n.vx*=0.82; n.vy*=0.82;
+    n.x+=n.vx*alpha; n.y+=n.vy*alpha;
+  });
+  // 硬分離：主節點不得互相壓到。斥力只是「傾向」，這裡是保證。
+  // y 方向要求 SEP_Y 倍的間距——節點下方還有兩行標籤要放。
+  for(let i=0;i<nodes.length;i++) for(let j=i+1;j<nodes.length;j++){
+    const a=nodes[i], b=nodes[j];
+    const need=a.r+b.r+SEP_PAD;
+    let dx=b.x-a.x, dy=(b.y-a.y)/SEP_Y, d=Math.sqrt(dx*dx+dy*dy);
+    if(d>=need) continue;
+    if(d<0.01){ dx=(i%2?1:-1); dy=0.3; d=Math.sqrt(dx*dx+dy*dy); }
+    const push=(need-d)/2/d, ox=dx*push, oy=dy*push*SEP_Y;
+    if(a!==dragNode){ a.x-=ox; a.y-=oy; }
+    if(b!==dragNode){ b.x+=ox; b.y+=oy; }
+  }
+  // 夾在部門框內（衛星小點不夾）
+  all.forEach(n=>{
+    if(!n.doc){
+      const z=zones[n.group];
+      if(z){
+        const mx=n.r+14, mt=n.r+30, mb=n.r+34;   // 下緣留節點標籤空間
+        // 框比留邊還小（degenerate）→ 直接釘框中心，不做會翻轉的 min/max
+        if(z.x1-z.x0 > 2*mx) n.x=Math.min(Math.max(n.x, z.x0+mx), z.x1-mx); else n.x=z.cx;
+        if(z.y1-z.y0 > mt+mb) n.y=Math.min(Math.max(n.y, z.y0+mt), z.y1-mb); else n.y=z.cy;
+      }
+    }
+  });
+  alpha = Math.max(0.06, alpha*0.995);
+  render();
+  requestAnimationFrame(tick);
+}
+/* 估文字寬度（無 DOM 量測，夠用就好）：中日文全形 ~9.5px，其餘 ~5.6px */
+function labelWidth(s){
+  let w = 0;
+  for(const ch of s) w += /[⺀-鿿！-｠　-〿]/.test(ch) ? 9.5 : 5.6;
+  return w;
+}
+function render(){
+  const placed = [];   // 已放好的邊標籤，用來閃避
+  scene.activeEdges.forEach(e=>{
+    e.line.setAttribute("x1",e.s.x); e.line.setAttribute("y1",e.s.y);
+    e.line.setAttribute("x2",e.t.x); e.line.setAttribute("y2",e.t.y);
+    if(!e.text) return;
+    const dx=e.t.x-e.s.x, dy=e.t.y-e.s.y;
+    // 線太短時中點就落在節點上，寧可不顯示（滑過節點仍看得到關係）
+    if(Math.sqrt(dx*dx+dy*dy) < 90){ e.text.setAttribute("opacity",0); return; }
+    e.text.setAttribute("opacity",0.85);
+    const x=(e.s.x+e.t.x)/2;
+    let y=(e.s.y+e.t.y)/2 - 4;
+    // 不同邊的中點常撞在一起（例：媒體部縱線 vs 記帳橫線）→ 撞到就往下讓
+    if(e.labelW == null) e.labelW = labelWidth(e.label);
+    for(let k=0;k<5;k++){
+      const hit = placed.find(p => Math.abs(p.x-x) < (p.w+e.labelW)/2 && Math.abs(p.y-y) < 13);
+      if(!hit) break;
+      y = hit.y + 14;
+    }
+    e.text.setAttribute("x",x); e.text.setAttribute("y",y);
+    placed.push({x, y, w:e.labelW});
+  });
+  nodes.concat(satellites).forEach(n=>{
+    n.gEl.setAttribute("transform",`translate(${n.x},${n.y})`);
+  });
+}
+
+/* ---------- 互動：拖節點、平移、縮放 ---------- */
+let dragNode=null, panStart=null;
+function toWorld(ev){
+  const r = svg.getBoundingClientRect();
+  return {x:(ev.clientX-r.left-view.x)/view.k, y:(ev.clientY-r.top-view.y)/view.k};
+}
+function startDrag(ev,n){
+  ev.stopPropagation(); dragNode=n; alpha=1;
+  svg.setPointerCapture(ev.pointerId);
+  if(!n.doc) selectNode(n);
+}
+svg.addEventListener("pointerdown", ev=>{
+  panStart={x:ev.clientX-view.x, y:ev.clientY-view.y}; svg.classList.add("panning");
+});
+svg.addEventListener("pointermove", ev=>{
+  if(dragNode){ const p=toWorld(ev); dragNode.x=p.x; dragNode.y=p.y; alpha=1; }
+  else if(panStart){ view.x=ev.clientX-panStart.x; view.y=ev.clientY-panStart.y; applyView(); }
+});
+["pointerup","pointercancel","pointerleave"].forEach(evt=>
+  svg.addEventListener(evt, ()=>{ dragNode=null; panStart=null; svg.classList.remove("panning"); }));
+svg.addEventListener("wheel", ev=>{
+  ev.preventDefault();
+  const r=svg.getBoundingClientRect();
+  const mx=ev.clientX-r.left, my=ev.clientY-r.top;
+  const k2=Math.min(3, Math.max(0.35, view.k*(ev.deltaY<0?1.12:0.89)));
+  view.x = mx-(mx-view.x)*k2/view.k; view.y = my-(my-view.y)*k2/view.k; view.k=k2;
+  applyView();
+},{passive:false});
+window.addEventListener("resize", ()=>{
+  [W,H]=viewport(); layoutZones(W,H); assignSlots(); drawZones(); alpha=1;
+});
+document.getElementById("hqEdges").addEventListener("change", ev=>{
+  showHq = ev.target.checked; buildScene(); alpha=1;
+});
+
+/* ---------- 提示框 ---------- */
+const tip = document.getElementById("tip");
+function showTip(ev,n,s){
+  let html;
+  if(s){
+    html = `<b>${esc(s.doc.path)}</b><br><span style="color:var(--dim)">修改：${esc(s.doc.mtime)}｜雙擊開啟</span>`;
+  }else{
+    const p=n.portfolio;
+    html = `<b>${esc(n.label)}</b>`;
+    if(p) html += `　${esc(p.light)}<br>${esc(p.status.slice(0,60))}${p.status.length>60?"…":""}`;
+    else if(n.desc) html += `<br>${esc(n.desc)}`;
+  }
+  tip.innerHTML=html; tip.style.display="block"; moveTip(ev);
+}
+function moveTip(ev){
+  const r=document.getElementById("stage").getBoundingClientRect();
+  tip.style.left=(ev.clientX-r.left+14)+"px"; tip.style.top=(ev.clientY-r.top+10)+"px";
+}
+function hideTip(){ tip.style.display="none"; }
+
+/* ---------- 側欄 ---------- */
+const side = document.getElementById("side");
+let selected=null;
+function esc(s){ return String(s??"").replace(/[&<>"']/g,
+  c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function selectNode(n){
+  selected=n; spawnSatellites(n); buildScene(); alpha=1;
+  const p=n.portfolio, g=n.git||{};
+  let h=`<h2>${esc(n.label)} <span class="dim" style="font-size:12px">${esc(n.id)}</span></h2>`;
+  if(p){
+    h+=`<p class="light">${esc(p.light)}　<span class="dim">役期定位：${esc(p.role)}</span></p>`;
+    h+=`<h3>一句現況（PORTFOLIO ${esc(DATA.portfolio_date)}）</h3><p>${esc(p.status)}</p>`;
+    h+=`<h3>下一步</h3><p>${esc(p.next)}</p>`;
+  } else if(n.desc){ h+=`<p>${esc(n.desc)}</p>`; }
+  if(n.repo){
+    h+=`<h3>本機 git 狀態（掃描於 ${esc(DATA.generated_at)}）</h3>`;
+    if(!g.exists){
+      h+=`<p class="warn">本機沒有這個 repo（在另一台機器上）</p>`;
+    } else if(!g.git_ok){
+      h+=`<p class="warn">${esc(g.git_error||"git 查詢失敗")}</p>`;
+    } else {
+      h+=`<p>最後 commit：<b>${esc(g.head.sha)}</b> <span class="dim">${esc(g.head.date)}</span><br>`+
+         `<span class="dim">${esc(g.head.msg)}</span></p>`;
+      h+=`<p>${g.status_error?`<span class="warn">無法查詢工作樹狀態（可能被鎖或 git 異常），不能當作乾淨</span>`
+        :g.dirty?`<span class="warn">工作樹有 ${g.dirty} 個未 commit 變更</span>`:`<span class="ok">工作樹乾淨</span>`}`;
+      if(!g.has_upstream){
+        h+=`<br><span class="dim">未設定 upstream，無法判斷與 remote 的同步狀態</span>`;
+      } else if(g.ahead||g.behind){
+        h+=`<br><span class="warn">${g.ahead?`領先 remote ${g.ahead}（有 commit 還沒 push）`:""}`+
+           `${g.ahead&&g.behind?"、":""}${g.behind?`落後 remote ${g.behind}（開工前 pull --rebase）`:""}</span>`;
+      } else { h+=`<br><span class="ok">與 remote 一致（以上次 fetch 為準）</span>`; }
+      h+=`</p>`;
+      if(n.claude_md_date){
+        const stale = n.doc_age_days > DATA.stale_days;
+        h+=`<p>CLAUDE.md 最後更新：${esc(n.claude_md_date)} `+
+           (stale?`<span class="warn">（${n.doc_age_days} 天前，可能過期）</span>`
+                 :`<span class="dim">（${n.doc_age_days} 天前）</span>`)+`</p>`;
+      }
+    }
+    /* G1：AI 活動歸戶（proxy） */
+    const act = n.ai_activity, M = DATA.ai_activity_meta;
+    if(act && M){
+      h+=`<h3>AI 活動（週）<span class="dim" style="font-size:11px">proxy</span></h3>`;
+      h+=`<p><b>${act["7"].msgs}</b> 則訊息 <span class="dim">／ ${act["7"].sessions} 場 session（近 7 天）</span><br>`+
+         `<span class="dim">近 30 天：${act["30"].msgs} 則／${act["30"].sessions} 場</span></p>`;
+      h+=`<p class="hint">${esc(M.note)}。<br>`+
+         `本次掃描歸不到任何專案的訊息（多為從 home 開的 session）：`+
+         `近 7 天 ${M.unattributed["7"].msgs} 則——這些<b>不分攤</b>到各專案。</p>`;
+    }
+    /* G2：週預算對照（只宣告不強制） */
+    const bc = n.budget_check;
+    if(bc){
+      h+=`<h3>AI 週預算 <span class="dim" style="font-size:11px">宣告式</span></h3>`;
+      if(bc.budget===null){
+        h+=`<p class="dim">未設預算（PORTFOLIO 總表「AI 週預算」欄空白）→ 不判超標</p>`;
+      } else {
+        const cls = bc.over ? "warn" : "ok";
+        h+=`<p class="${cls}">${bc.burn} / ${bc.budget} <span class="dim">${esc(bc.unit)}</span>`+
+           (bc.over ? ` <b>超標</b>` : ``)+`</p>`;
+      }
+      h+=`<p class="hint">只宣告不強制——不會擋任何呼叫；真相源＝PORTFOLIO.md，改那裡即可。</p>`;
+    }
+    /* G1②／G3：Codex 審查軌跡 */
+    const ga = n.gate;
+    if(ga){
+      h+=`<h3>Codex 審查軌跡</h3>`;
+      if(!ga.available){
+        h+=`<p class="dim">此 repo 沒有 .codex-packets/records（尚未走過雙審）</p>`;
+      } else if(!ga.total){
+        h+=`<p class="dim">目錄存在但無紀錄</p>`;
+      } else {
+        const vs = Object.entries(ga.by_verdict).map(([k,v])=>`${esc(k)} ${v}`).join("、");
+        h+=`<p>共 <b>${ga.total}</b> 筆 <span class="dim">（近 7 天 ${ga.windows["7"]}、近 30 天 ${ga.windows["30"]}）</span><br>`+
+           `<span class="dim">${vs}</span></p>`;
+        h+=`<p class="dim" style="font-size:12px">最近 ${ga.recent.length} 筆：</p>`;
+        ga.recent.forEach(r=>{
+          const ok = r.verdict==="APPROVE";
+          h+=`<div class="doc"><span>${esc(r.ts.replace("T"," "))} `+
+             `<span class="dim">flow ${esc(r.flow||"?")}／${esc(r.risk||"?")}</span></span>`+
+             `<span class="d ${ok?"ok":"warn"}">${esc(r.verdict)}`+
+             // 0 是合法值（APPROVE 常常就是 0 findings），不能用真值判斷——
+             // `0 ? ...` 會把它當沒資料而整段不顯示（R8-F1）
+             `${r.findings!=null?` (${esc(String(r.findings))})`:""}</span></div>`;
+        });
+      }
+    }
+    if(n.docs && n.docs.length){
+      h+=`<h3>關鍵文件（圖上小點＝這些；雙擊開啟）</h3>`;
+      n.docs.forEach(d=>{
+        const stale = (new Date(DATA.generated_at) - new Date(d.mtime)) / 864e5 > DATA.stale_days;
+        h+=`<a class="doc${stale?" stale":""}" href="file:///${esc(encodeURI(d.abs.replace(/\\/g,"/")))}" target="_blank">`+
+           `<span>${esc(d.path)}</span><span class="d">${esc(d.mtime)}</span></a>`;
+      });
+    }
+    if(p && p.source) h+=`<h3>PORTFOLIO 來源紀錄</h3><p class="dim">${esc(p.source)}</p>`;
+  }
+  side.innerHTML=h;
+}
+function renderOverview(){
+  const missing = nodes.filter(n=>n.repo && (!n.git||!n.git.exists));
+  const dirty   = nodes.filter(n=>n.git&&n.git.git_ok&&n.git.dirty);
+  const statErr = nodes.filter(n=>n.git&&n.git.git_ok&&n.git.status_error);
+  const behind  = nodes.filter(n=>n.git&&n.git.behind);
+  const ahead   = nodes.filter(n=>n.git&&n.git.ahead);
+  const stale   = nodes.filter(n=>n.doc_age_days>DATA.stale_days && lightOf(n)!=="⏸️");
+  let h=`<h2>總覽</h2>`;
+  h+=`<h3>現在該注意什麼</h3>`;
+  const items=[];
+  if(behind.length) items.push(`<p class="warn">↓ 落後另一台：${behind.map(n=>`${esc(n.id)}（${n.git.behind}）`).join("、")} — 開工前先 pull --rebase</p>`);
+  if(ahead.length) items.push(`<p class="warn">↑ 有 commit 還沒 push：${ahead.map(n=>`${esc(n.id)}（${n.git.ahead}）`).join("、")}</p>`);
+  if(dirty.length) items.push(`<p class="warn">⚠ 工作樹不乾淨：${dirty.map(n=>esc(n.id)).join("、")}</p>`);
+  if(statErr.length) items.push(`<p class="warn">？查不到工作樹狀態（不當乾淨看）：${statErr.map(n=>esc(n.id)).join("、")}</p>`);
+  if(stale.length) items.push(`<p class="warn">🕸 文件超過 ${DATA.stale_days} 天沒更新：${stale.map(n=>`${esc(n.id)}（${n.doc_age_days} 天）`).join("、")}</p>`);
+  if(missing.length) items.push(`<p class="dim">本機沒有的 repo（在另一台）：${missing.map(n=>esc(n.id)).join("、")}</p>`);
+  h+= items.length? items.join("") : `<p class="ok">全部乾淨，沒有待處理的同步問題。</p>`;
+  /* G2：超標一覽（放「該注意什麼」之後，因為它是提醒不是事實錯誤） */
+  const over = nodes.filter(n=>n.budget_check && n.budget_check.over);
+  if(over.length){
+    h+=`<p class="warn">💸 AI 週預算超標：`+
+       over.map(n=>`${esc(n.id)}（${n.budget_check.burn}/${n.budget_check.budget}）`).join("、")+
+       ` <span class="dim">— 宣告式提醒，不擋任何呼叫</span></p>`;
+  }
+  /* G3：治理審計彙總 */
+  const G = DATA.governance;
+  if(G){
+    h+=`<h3>治理審計彙總</h3>`;
+    if(!G.total_reviews){
+      h+=`<p class="dim">本機各 repo 尚無 Codex 審查紀錄</p>`;
+    } else {
+      const vs = Object.entries(G.by_verdict)
+        .sort((a,b)=>b[1]-a[1])
+        .map(([k,v])=>`${esc(k)} <b>${v}</b>`).join("　");
+      h+=`<p>gate 紀錄共 <b>${G.total_reviews}</b> 筆：${vs}</p>`;
+      h+=`<p>輪次 APPROVE 率：<b>${G.approve_rate===null?"n/a":(G.approve_rate*100).toFixed(1)+"%"}</b>`+
+         ` <span class="dim">（${G.approve_rounds}/${G.total_reviews}）</span></p>`;
+      h+=`<p class="hint">${esc(G.note)}。低比例是正常的——多數任務要來回數輪才收斂。</p>`;
+    }
+    const gu = G.guard;
+    if(!gu.available){
+      h+=`<p class="dim">guard 攔截紀錄：無資料（找不到 guard-log-v2.jsonl）</p>`;
+    } else {
+      const dec = Object.entries(gu.by_decision).map(([k,v])=>`${esc(k)} <b>${v}</b>`).join("　");
+      const top = Object.entries(gu.by_rule).sort((a,b)=>b[1]-a[1]).slice(0,5)
+        .map(([k,v])=>`${esc(k)}×${v}`).join("、");
+      h+=`<p>guard 近 ${gu.days} 天攔截 <b>${gu.total}</b> 次：${dec||"—"}<br>`+
+         `<span class="dim">最常觸發：${top||"—"}</span></p>`;
+    }
+  }
+  h+=`<h3>怎麼用</h3><p class="hint">點節點＝看詳情＋展開關鍵文件小點（雙擊小點開檔案）。<br>`+
+     `拖曳節點可整理位置；拖背景平移；滾輪縮放。<br>`+
+     `節點顏色＝燈號；外圈顏色＝部門；虛線＝本機沒有的 repo。<br>`+
+     `徽章：⚠未commit數　↑領先／↓落後 remote　🕸文件發霉。</p>`;
+  side.innerHTML=h;
+}
+
+/* ---------- HQ 指揮環（四院＋分析＝queue 狀態機與 books 的視圖） ---------- */
+const Q  = DATA.queue    || {available:false};
+const TG = DATA.targets  || {available:false};
+const BK = DATA.books    || {available:false};
+const PM = DATA.permissions || {available:false};
+const TODAY = (DATA.generated_at||"").slice(0,10);
+
+function qstate(name){ return (Q.states&&Q.states[name])||[]; }
+function readyAll(){
+  const r=(Q.states&&Q.states.ready)||{}; let out=[];
+  for(const m in r) r[m].forEach(c=>out.push(Object.assign({_m:m},c)));
+  return out;
+}
+function bkKind(k){ return (BK.kinds&&BK.kinds[k])||{count:0,recent:[]}; }
+function doneToday(){ return qstate("done").filter(c=>c.mtime===TODAY); }
+
+/* 各院狀態燈：green=沒事、amber=有東西等處理、red=紅牌/事故；blink=執行中 */
+function yuanStatus(){
+  const healthToday = bkKind("健檢").recent.some(b=>b.file.indexOf(TODAY)>=0);
+  return {
+    plan:   {n:qstate("backlog").length, color:qstate("backlog").length? "var(--amber)":"var(--green)",
+             blink:false, sub:"backlog "+qstate("backlog").length},
+    exec:   {n:readyAll().length+qstate("running").length,
+             color:qstate("running").length? "var(--green)": readyAll().length? "var(--amber)":"var(--gray)",
+             blink:qstate("running").length>0,
+             sub:"ready "+readyAll().length+"｜跑 "+qstate("running").length},
+    verify: {n:qstate("review").length, color:qstate("review").length? "var(--amber)":"var(--green)",
+             blink:false, sub:"review "+qstate("review").length},
+    health: {n:bkKind("健檢").count, color:healthToday? "var(--red)": bkKind("健檢").count? "var(--amber)":"var(--green)",
+             blink:false, sub:"書 "+bkKind("健檢").count},
+    ana:    {n:bkKind("分析").count, color:"var(--gray)", blink:false, sub:"書 "+bkKind("分析").count},
+  };
+}
+
+function arcPath(cx,cy,r0,r1,a0,a1){
+  const p=(r,a)=>[cx+r*Math.cos(a), cy+r*Math.sin(a)];
+  const [x0,y0]=p(r1,a0),[x1,y1]=p(r1,a1),[x2,y2]=p(r0,a1),[x3,y3]=p(r0,a0);
+  const big=(a1-a0)>Math.PI?1:0;
+  return `M${x0},${y0} A${r1},${r1} 0 ${big} 1 ${x1},${y1} L${x2},${y2} A${r0},${r0} 0 ${big} 0 ${x3},${y3} Z`;
+}
+
+const YUANS=[
+  {key:"plan",   label:"規", full:"規劃院"},
+  {key:"exec",   label:"執", full:"執行院"},
+  {key:"verify", label:"驗", full:"驗證院"},
+  {key:"health", label:"健", full:"健檢院"},
+  {key:"ana",    label:"分", full:"分析院"},
+];
+
+function buildRing(){
+  const box=document.getElementById("hqring");
+  box.innerHTML="";
+  if(!Q.available){
+    box.innerHTML=`<div class="ringnote">queue/ 不存在——先在 hq repo pull 到含 A1 佇列的版本</div>`;
+    return;
+  }
+  if(Q.halt) box.classList.add("halted");
+  const S=180,cx=S/2,cy=S/2,r0=52,r1=86,gap=0.055;
+  const st=yuanStatus();
+  const rsvg=document.createElementNS(NS,"svg");
+  rsvg.setAttribute("viewBox",`0 0 ${S} ${S}`);
+  const n=YUANS.length, span=2*Math.PI/n, start=-Math.PI/2;
+  YUANS.forEach((y,i)=>{
+    const a0=start+i*span+gap, a1=start+(i+1)*span-gap;
+    const s=st[y.key];
+    const g=document.createElementNS(NS,"g");
+    g.setAttribute("class","seg"+(s.blink?" blink":""));
+    const path=document.createElementNS(NS,"path");
+    path.setAttribute("d",arcPath(cx,cy,r0,r1,a0,a1));
+    path.setAttribute("fill","var(--panel2)");
+    path.setAttribute("stroke",s.color);
+    path.setAttribute("stroke-width","2.5");
+    g.appendChild(path);
+    const mid=(a0+a1)/2, rm=(r0+r1)/2;
+    const t=document.createElementNS(NS,"text");
+    t.setAttribute("class","seglabel");
+    t.setAttribute("x",cx+rm*Math.cos(mid)); t.setAttribute("y",cy+rm*Math.sin(mid)+1);
+    t.textContent=y.label; g.appendChild(t);
+    const c=document.createElementNS(NS,"text");
+    c.setAttribute("class","segcount");
+    c.setAttribute("x",cx+rm*Math.cos(mid)); c.setAttribute("y",cy+rm*Math.sin(mid)+13);
+    c.textContent=s.sub; g.appendChild(c);
+    g.addEventListener("click",()=>selectYuan(y.key));
+    const tip=document.createElementNS(NS,"title");
+    tip.textContent=y.full; g.appendChild(tip);
+    rsvg.appendChild(g);
+  });
+  const hg=document.createElementNS(NS,"g"); hg.setAttribute("class","hqcenter");
+  const hc=document.createElementNS(NS,"circle");
+  hc.setAttribute("cx",cx); hc.setAttribute("cy",cy); hc.setAttribute("r",r0-8);
+  hc.setAttribute("fill","var(--panel)");
+  hc.setAttribute("stroke",Q.halt?"var(--red)":"var(--accent)"); hc.setAttribute("stroke-width","2");
+  hg.appendChild(hc);
+  const ht=document.createElementNS(NS,"text");
+  ht.setAttribute("class","seglabel"); ht.setAttribute("x",cx); ht.setAttribute("y",cy+1);
+  ht.textContent="HQ"; hg.appendChild(ht);
+  const hs=document.createElementNS(NS,"text");
+  hs.setAttribute("class","segcount"); hs.setAttribute("x",cx); hs.setAttribute("y",cy+14);
+  hs.textContent=Q.halt?"⛔ HALT":"done "+((Q.counts&&Q.counts.done)||0); hg.appendChild(hs);
+  hg.addEventListener("click",selectHQ);
+  rsvg.appendChild(hg);
+  box.appendChild(rsvg);
+  const note=document.createElement("div"); note.className="ringnote";
+  note.textContent=Q.halt?"佇列已 HALT——確認是否要解除":"點院看細節；執行中會閃";
+  box.appendChild(note);
+}
+
+function cardRow(c,extra){
+  const claim=(c.claim&&c.claim!=="none")?"🔒"+c.claim:"";
+  return `<div class="cardrow"><span class="cid">${esc(c.title||c.file)}</span>`+
+         `<span class="cmeta">${extra?esc(extra)+"　":""}${esc(c.machine||"?")}｜${esc(c.approval||"無戳記")}`+
+         `${claim?"　"+esc(claim):""}　<span class="dim">${esc(c.mtime||"")}</span></span></div>`;
+}
+function bookRows(kind){
+  const k=bkKind(kind);
+  if(!k.count) return `<p class="dim">無書</p>`;
+  return k.recent.map(b=>`<div class="cardrow"><span>${esc(b.file)}</span>`+
+    `<span class="cmeta">${esc(b.mtime||"")}</span></div>`).join("")+
+    (k.count>k.recent.length?`<p class="dim">…共 ${k.count} 本</p>`:"");
+}
+function yuanHeader(key){
+  const y=YUANS.find(v=>v.key===key);
+  return `<h2>${esc(y.full)}</h2><p class="hint">${esc(Q.note||"")}</p>`;
+}
+
+function selectYuan(key){
+  let h=yuanHeader(key);
+  if(key==="plan"){
+    h+=`<h3>backlog（已擬卡，等核可）</h3>`;
+    const bl=qstate("backlog");
+    h+= bl.length? bl.map(c=>cardRow(c)).join("") : `<p class="ok">空——沒有待核可的卡</p>`;
+    h+=`<p class="hint">核可＝你在<b>真的終端機</b>跑 python queue/queue_gate.py approve queue/backlog/&lt;卡&gt;.md（agent 沙盒跑不了，這是設計）。</p>`;
+    h+=`<h3>targets（各專案目標書）</h3>`;
+    if(TG.available){
+      h+=`<p>${TG.approved}/${TG.total} 已核可</p>`;
+      const pend=Object.entries(TG.files).filter(([k,v])=>v.state!=="approved");
+      if(pend.length) h+=`<p class="warn">未核可：${pend.map(([k])=>esc(k)).join("、")}</p>`;
+      h+=`<p class="hint">${esc(TG.note||"")}</p>`;
+    } else h+=`<p class="dim">targets/ 不存在</p>`;
+    h+=`<h3>開卡規則</h3><p class="hint">書催生的卡：P0 系統紅 &gt; P1 執行檢討 &gt; P2 分析建議；`+
+       `同專案 active 卡上限 3（books/README.md）。</p>`;
+  }
+  if(key==="exec"){
+    const run=qstate("running"), rd=readyAll(), dt=doneToday();
+    h+=`<h3>running（執行中${run.length?"——閃燈中":""}）</h3>`;
+    h+= run.length? run.map(c=>cardRow(c)).join("") : `<p class="dim">目前沒有卡在跑</p>`;
+    h+=`<h3>ready（已核可，等認領）</h3>`;
+    h+= rd.length? rd.map(c=>cardRow(c,"["+c._m+"]")).join("") : `<p class="dim">空</p>`;
+    h+=`<h3>今日完成</h3>`;
+    h+= dt.length? dt.map(c=>cardRow(c)).join("") : `<p class="dim">今天還沒有卡完成</p>`;
+    h+=`<h3>工後檢討書（未完成原因／問題統整）</h3>`+bookRows("執行檢討");
+  }
+  if(key==="verify"){
+    const rv=qstate("review");
+    h+=`<h3>review（備妥交回——AI 做到這裡停，執行由你）</h3>`;
+    h+= rv.length? rv.map(c=>cardRow(c)).join("") : `<p class="dim">空——沒有等你驗收/執行的卡</p>`;
+    const G=DATA.governance;
+    if(G&&G.total_reviews){
+      h+=`<h3>Codex 雙審（跨 repo）</h3><p>gate 紀錄 <b>${G.total_reviews}</b> 筆、輪次 APPROVE 率 `+
+         `<b>${G.approve_rate===null?"n/a":(G.approve_rate*100).toFixed(1)+"%"}</b></p>`;
+    }
+    h+=`<h3>審察書（為何第一次沒發現）</h3>`+bookRows("驗證審察");
+    h+=`<p class="hint">驗證不設長、不帶專案立場；驗收條件寫死在卡的 ## 驗證 節跟卡走。</p>`;
+  }
+  if(key==="health"){
+    h+=`<h3>健檢書（有書＝那天有異常）</h3>`+bookRows("健檢");
+    const it=BK.iteration_log;
+    h+=`<h3>迭代紀錄（教訓蒸餾）</h3>`;
+    h+= it? `<p>${it.entries} 條<br><span class="dim">最新：${esc(it.last||"—")}</span></p>`
+          : `<p class="dim">尚無迭代紀錄</p>`;
+    h+=`<p class="hint">每日健檢＝scan.py --healthcheck（正常零產出）；書處理完→教訓寫迭代紀錄→書進 archive/。</p>`;
+  }
+  if(key==="ana"){
+    h+=`<h3>分析書</h3>`+bookRows("分析");
+    h+=`<p class="hint">觸發＝複盤儀式（跟 docs/複盤儀式.md 走）＋事件（專案上線後、健檢連 3 天同一異常）。`+
+       `不設固定日頻——要嘛永遠不跑、要嘛一直跑的兩個極端都不要。</p>`;
+  }
+  side.innerHTML=h;
+}
+
+function selectHQ(){
+  let h=`<h2>HQ 總部</h2>`;
+  if(Q.halt) h+=`<p class="warn">⛔ HALT 旗標存在——本機佇列已停。解除＝刪 queue/HALT（確認過再刪）。</p>`;
+  h+=`<h3>本機（${esc(DATA.machine)}）正在修什麼</h3>`;
+  const dirty=nodes.filter(n=>n.git&&n.git.git_ok&&n.git.dirty);
+  h+= dirty.length? dirty.map(n=>`<div class="cardrow"><span class="cid">${esc(n.label)}</span>`+
+      `<span class="cmeta">工作樹 ${n.git.dirty} 個未 commit 變更</span></div>`).join("")
+    : `<p class="ok">沒有 repo 有未 commit 變更</p>`;
+  h+=`<h3>近 7 天 AI 活動最高</h3>`;
+  const act=nodes.filter(n=>n.ai_activity&&n.ai_activity["7"].msgs>0)
+    .sort((a,b)=>b.ai_activity["7"].msgs-a.ai_activity["7"].msgs).slice(0,5);
+  h+= act.length? act.map(n=>`<div class="cardrow"><span>${esc(n.label)}</span>`+
+      `<span class="cmeta">${n.ai_activity["7"].msgs} 則／${n.ai_activity["7"].sessions} 場</span></div>`).join("")
+    : `<p class="dim">近 7 天無歸戶活動</p>`;
+  h+=`<h3>權限設置（settings.json，唯讀摘要）</h3>`;
+  if(PM.available){
+    h+=`<p>allow <b>${PM.allow_total}</b> 條、deny <b>${PM.deny_total}</b> 條</p>`;
+    if(PM.deny.length) h+=`<p class="dim" style="font-size:11px">deny 前幾條：${PM.deny.map(esc).join("；")}</p>`;
+    if(PM.allow.length) h+=`<p class="dim" style="font-size:11px">allow 前幾條：${PM.allow.map(esc).join("；")}</p>`;
+    h+=`<p class="hint">完整清單看 ~/.claude/settings.json；改權限＝用戶決定（red-lines）。</p>`;
+  } else h+=`<p class="dim">讀不到 settings.json 的 permissions</p>`;
+  h+=`<h3>佇列總覽</h3>`;
+  if(Q.available&&Q.counts){
+    h+=`<p><span class="statepill">backlog ${Q.counts.backlog}</span>`+
+       `<span class="statepill">ready ${Q.counts.ready}</span>`+
+       `<span class="statepill">running ${Q.counts.running}</span>`+
+       `<span class="statepill">review ${Q.counts.review}</span>`+
+       `<span class="statepill">done ${Q.counts.done}</span></p>`;
+  }
+  side.innerHTML=h;
+}
+
+/* ---------- 頁首 ---------- */
+function renderHeader(){
+  document.getElementById("meta").textContent =
+    `掃描：${DATA.generated_at}（${DATA.machine}）｜PORTFOLIO：${DATA.portfolio_date}｜workspace：${DATA.workspace}`;
+  const chips = document.getElementById("chips");
+  const now = new Date(); now.setHours(0,0,0,0);   // 以日曆天數算，不用時刻差
+  DATA.deadlines.forEach(d=>{
+    const days = Math.round((new Date(d.date+"T00:00:00") - now)/864e5);
+    const cls = days<30?"red":days<90?"amber":"";
+    const c = document.createElement("span");
+    c.className = "chip "+cls;
+    c.innerHTML = `${d.label}${d.approx?"（約）":""} <b>D-${days}</b> <span style="opacity:.7">${d.date}</span>`;
+    chips.appendChild(c);
+  });
+  const focus = DATA.focus && DATA.focus.length ? DATA.focus[DATA.focus.length-1] : "";
+  document.getElementById("focus").textContent = focus ? "🎯 "+focus : "";
+  const lg = document.getElementById("legend");
+  lg.innerHTML = Object.values(DATA.groups).map(g=>
+    `<span><i class="dot" style="background:${g.color}"></i>${g.label}</span>`).join("")
+    + `<span style="margin-left:10px"><i class="dot" style="background:var(--green)"></i>🟢照計劃</span>`
+    + `<span><i class="dot" style="background:var(--amber)"></i>🟡要注意</span>`
+    + `<span><i class="dot" style="background:var(--red)"></i>🔴要行動</span>`
+    + `<span><i class="dot" style="background:var(--gray)"></i>⏸️凍結</span>`;
+}
+
+/* ---------- 啟動 ---------- */
+renderHeader(); renderOverview(); buildScene(); applyView(); buildRing();
+svg.addEventListener("dblclick", ev=>{
+  if(ev.target===svg){ selected=null; satellites=[]; satEdges=[]; buildScene(); renderOverview(); }
+});
+requestAnimationFrame(tick);
+/* live 模式（serve.py）下的更新：本頁狀態都在載入時初始化，故採「資料變了才 reload」
+   （受控重載，不做無謂的 60 秒重置；快照模式 file:// 不輪詢）——Codex R2-F2 */
+if(location.protocol.indexOf("http")===0){
+  const _gen = DATA.generated_at;
+  setInterval(async ()=>{
+    try{
+      const r = await fetch("data.json?t="+Date.now(), {cache:"no-store"});
+      if(!r.ok) return;
+      const j = await r.json();
+      if(j && j.generated_at && j.generated_at !== _gen) location.reload();
+    }catch(e){ /* 伺服器暫時不在＝下一輪再試 */ }
+  }, 60000);
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,1118 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HQ OFFICE v4</title>
+<style>
+  /* ============ v4「HQ OFFICE」：等角 3D 辦公室（2026-09-24，取代 v3 豬豬總部） ============
+     世界觀不變：總院居中＋六院環繞；每張任務卡／每個 session＝一張辦公桌＋一個 agent。
+     全部資料仍來自 scan.py 的 data.json；本檔只負責畫。 */
+  :root{
+    --bg:#0b1020; --bg2:#0f1730; --ink:#e6ebf5; --dim:#8b95ad; --line:rgba(255,255,255,.08);
+    --glass:rgba(13,19,38,.92); --green:#34d399; --yellow:#f5c542; --orange:#fb923c; --red:#f87171;
+    --blue:#60a5fa; --purple:#a78bfa; --teal:#2dd4bf;
+    --serif:"Iowan Old Style","Palatino Linotype","Book Antiqua",Georgia,"Noto Serif TC",serif;
+    --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans TC","PingFang TC",sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:13px;overflow:hidden}
+  a{color:var(--blue);text-decoration:none}
+  header{height:44px;display:flex;align-items:center;gap:10px;padding:0 14px;border-bottom:1px solid var(--line);
+    background:linear-gradient(180deg,#111a33,#0d142a);font-family:var(--mono);font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
+  header .brand{font-family:var(--serif);font-size:17px;letter-spacing:.02em;text-transform:none;color:var(--ink);white-space:nowrap}
+  header .brand small{font-family:var(--mono);font-size:9.5px;color:var(--dim);margin-left:6px;letter-spacing:.12em}
+  header .co{font-family:var(--serif);text-transform:none;font-size:13px;color:#c9d2e6;letter-spacing:0;white-space:nowrap}
+  header .sep{width:1px;height:18px;background:var(--line)}
+  header .dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--green);margin-right:5px;vertical-align:1px}
+  header .dot.red{background:var(--red)} header .dot.yellow{background:var(--yellow)} header .dot.grey{background:#556}
+  header .repos{display:flex;gap:4px;align-items:center}
+  header .repos span{width:20px;height:20px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;
+    font-size:8.5px;font-weight:700;color:#0b1020;letter-spacing:0;cursor:pointer;opacity:.9}
+  header .repos span.live{box-shadow:0 0 0 2px var(--yellow)} header .repos span.wait{box-shadow:0 0 0 2px var(--red)}
+  header .chip{padding:3px 8px;border:1px solid var(--line);border-radius:999px;background:rgba(255,255,255,.03);white-space:nowrap}
+  header .chip.halt{border-color:var(--red);color:var(--red)} header .chip.wait{border-color:var(--red);color:var(--red)}
+  header .chip.busy{border-color:var(--yellow);color:var(--yellow)}
+  header .chip.inbox{cursor:pointer;border-color:var(--yellow);color:var(--yellow);font-weight:600}
+  header .chip.inbox.stop{border-color:var(--red);color:var(--red);background:rgba(255,80,80,.10)}
+  .inbox-item{border:1px solid var(--line);border-left-width:4px;border-radius:6px;padding:6px 8px;margin:6px 0;background:rgba(255,255,255,.02)}
+  .inbox-item.stop{border-left-color:var(--red)} .inbox-item.decide{border-left-color:var(--yellow)} .inbox-item.info{border-left-color:#8b95ad}
+  .inbox-item .t{font-weight:600} .inbox-item .h{color:#c9d2e6;font-size:12px;margin-top:3px;line-height:1.5} .inbox-item .s{color:var(--dim);font-size:11px;margin-top:2px;font-family:var(--mono)}
+  header .spacer{flex:1}
+  header .clock{font-size:12px;color:var(--ink)}
+  main{display:flex;height:calc(100% - 44px)}
+  #stage{flex:1;position:relative;overflow:hidden;background:
+    radial-gradient(ellipse at 50% 45%,#141d3a 0%,#0b1020 70%);cursor:grab}
+  #stage.drag{cursor:grabbing}
+  #iso{width:100%;height:100%;display:block}
+  #zoom{position:absolute;right:14px;bottom:14px;display:flex;flex-direction:column;gap:6px}
+  #zoom button{width:30px;height:30px;border-radius:50%;border:1px solid var(--line);background:var(--glass);color:var(--ink);cursor:pointer;font-size:14px}
+  #zoom button:hover{border-color:var(--blue)}
+  #legend{position:absolute;left:14px;bottom:12px;font-family:var(--mono);font-size:9.5px;color:var(--dim);letter-spacing:.06em;display:flex;gap:12px}
+  #legend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+
+  /* ---------- SVG 場景 ---------- */
+  .plat-top{stroke:rgba(255,255,255,.25);stroke-width:1}
+  .plat-side{stroke:rgba(0,0,0,.25);stroke-width:.6}
+  .plat.click{cursor:pointer}
+  .plat.click:hover .plat-top{stroke:#fff;stroke-width:1.6}
+  .plat.halted .plat-top{stroke:var(--red);stroke-width:2.5}
+  .conn{fill:none;stroke:rgba(147,197,253,.35);stroke-width:1.2;stroke-dasharray:3 5;animation:flow 6s steps(24) infinite;pointer-events:none}
+  .conn.busy{stroke:rgba(245,197,66,.7);animation-duration:2.4s}
+  @keyframes flow{to{stroke-dashoffset:-64}}
+  .brain-edge{stroke:rgba(147,197,253,.28);stroke-width:.8}
+  .brain-node{fill:#93c5fd;opacity:.85}
+  .brain-node.hot{fill:var(--yellow);animation:blink 1.4s steps(2) infinite}
+  @keyframes blink{50%{opacity:.25}}
+  .screen-live{animation:screen 1.6s steps(2) infinite}
+  @keyframes screen{50%{opacity:.35}}
+  .agent{cursor:pointer}
+  .agent:hover .sign rect{stroke:#fff}
+  .sign rect{fill:rgba(16,22,42,.95);stroke:rgba(255,255,255,.28);stroke-width:.8}
+  .sign text{fill:#e6ebf5;font-family:var(--mono);font-size:7.5px;letter-spacing:.06em;text-anchor:middle}
+  .sign.wait rect{stroke:var(--yellow)} .sign.review rect{stroke:var(--orange)} .sign.alert rect{stroke:var(--red)}
+  .sign.doing rect{stroke:var(--green)}
+  .bubble rect{fill:#fff;stroke:none} .bubble text{fill:#1c2440;font-size:7px;font-family:var(--mono)}
+  .lbl{cursor:pointer}
+  .lbl .box{fill:var(--glass);stroke:rgba(255,255,255,.14);stroke-width:1}
+  .lbl:hover .box{stroke:rgba(255,255,255,.5)}
+  .lbl.halted .box{stroke:var(--red)}
+  .lbl text{font-family:var(--mono);fill:#c9d2e6;letter-spacing:.08em}
+  .lbl .t{font-size:8.5px;text-transform:uppercase;fill:#e6ebf5;font-weight:700}
+  .lbl .big{font-family:var(--serif);font-size:24px;fill:#fff;letter-spacing:0}
+  .lbl .small{font-size:7.5px;fill:var(--dim);text-transform:uppercase}
+  .lbl .k{font-size:7.5px;fill:var(--dim);text-transform:uppercase}
+  .lbl .v{font-size:10px;fill:#fff;text-anchor:end;font-family:var(--serif)}
+  .lbl .foot{font-size:7.5px;fill:var(--dim);text-transform:uppercase}
+  .lbl .footv{font-size:10px;fill:#fff;font-family:var(--serif)}
+  .lbl .warn rect{fill:rgba(245,197,66,.12);stroke:var(--yellow);stroke-width:.8}
+  .lbl .warn text{fill:var(--yellow);font-size:7.5px;text-anchor:middle;text-transform:uppercase}
+  .lbl .red rect{fill:rgba(248,113,113,.12);stroke:var(--red)} .lbl .red text{fill:var(--red)}
+
+  /* ---------- 右側面板 ---------- */
+  #panel{width:390px;min-width:320px;border-left:1px solid var(--line);background:var(--bg2);overflow:auto;padding:12px 14px 30px}
+  #panel h2{font-family:var(--serif);font-size:18px;margin:6px 0 2px;letter-spacing:.01em}
+  #panel h3{font-family:var(--mono);font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);margin:16px 0 6px;padding-bottom:4px;border-bottom:1px solid var(--line)}
+  .ptitle{font-family:var(--serif);font-size:16px;letter-spacing:.06em;margin:4px 0 8px}
+  .chips{display:flex;flex-wrap:wrap;gap:5px;margin:4px 0 8px}
+  .chips span{font-family:var(--mono);font-size:9px;letter-spacing:.08em;text-transform:uppercase;padding:3px 8px;border-radius:999px;border:1px solid var(--line);color:var(--dim)}
+  .chips span b{color:var(--ink);font-family:var(--serif);font-size:11px;margin-left:4px}
+  .chips span.on-y{border-color:var(--yellow);color:var(--yellow)} .chips span.on-r{border-color:var(--red);color:var(--red)}
+  .chips span.on-g{border-color:var(--green);color:var(--green)} .chips span.on-o{border-color:var(--orange);color:var(--orange)}
+  .task{display:flex;gap:9px;padding:8px 8px;border:1px solid var(--line);border-radius:8px;margin:5px 0;background:rgba(255,255,255,.02);cursor:pointer}
+  .task:hover{border-color:rgba(255,255,255,.3)}
+  .task .badge{flex:none;min-width:42px;height:18px;border-radius:999px;font-family:var(--mono);font-size:8.5px;letter-spacing:.08em;display:inline-flex;align-items:center;justify-content:center;padding:0 6px;text-transform:uppercase}
+  .badge.doing{background:rgba(52,211,153,.15);color:var(--green);border:1px solid var(--green)}
+  .badge.todo{background:rgba(255,255,255,.05);color:#c9d2e6;border:1px solid rgba(255,255,255,.25)}
+  .badge.wait{background:rgba(245,197,66,.12);color:var(--yellow);border:1px solid var(--yellow)}
+  .badge.review{background:rgba(251,146,60,.12);color:var(--orange);border:1px solid var(--orange)}
+  .badge.done{background:rgba(52,211,153,.12);color:var(--green);border:1px solid rgba(52,211,153,.5)}
+  .badge.alert{background:rgba(248,113,113,.12);color:var(--red);border:1px solid var(--red)}
+  .badge.idle{background:rgba(255,255,255,.03);color:var(--dim);border:1px solid var(--line)}
+  .badge.frozen{background:rgba(96,165,250,.1);color:var(--blue);border:1px solid rgba(96,165,250,.5)}
+  .task .body{flex:1;min-width:0}
+  .task .title{font-size:12px;line-height:1.35;color:var(--ink);word-break:break-word}
+  .task .meta{font-family:var(--mono);font-size:9px;letter-spacing:.06em;color:var(--dim);margin-top:3px;text-transform:uppercase}
+  .task .bar{height:3px;background:rgba(255,255,255,.08);border-radius:2px;margin-top:6px;overflow:hidden}
+  .task .bar i{display:block;height:100%;background:var(--green)}
+  .row{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px dashed var(--line);font-size:12px}
+  .row .k{flex:1;min-width:0;word-break:break-word} .row .v{color:var(--dim);font-family:var(--mono);font-size:10px;text-align:right;white-space:nowrap}
+  .pill{display:inline-block;font-family:var(--mono);font-size:8.5px;letter-spacing:.06em;padding:1px 6px;border-radius:999px;margin-right:6px;border:1px solid;text-transform:uppercase}
+  .pill.todo{color:#c9d2e6;border-color:rgba(255,255,255,.3)} .pill.doing{color:var(--green);border-color:var(--green)}
+  .pill.review{color:var(--orange);border-color:var(--orange)} .pill.done{color:var(--green);border-color:rgba(52,211,153,.5)}
+  .pill.alert{color:var(--red);border-color:var(--red)}
+  .dimtxt{color:var(--dim);font-size:11.5px;line-height:1.5;margin:4px 0}
+  .warn{color:var(--yellow);margin:4px 0} .ok{color:var(--green);margin:4px 0}
+  .focus-h{margin:4px 0 2px;color:var(--dim);font-family:var(--mono);font-size:10px} .focus-b{margin:2px 0;font-size:12.5px}
+  details.statbox{border:1px solid var(--line);border-radius:8px;padding:6px 8px;margin:5px 0;background:rgba(255,255,255,.02)}
+  details.statbox summary{display:flex;justify-content:space-between;cursor:pointer;list-style:none}
+  details.statbox summary .v{font-family:var(--serif);font-size:16px}
+  details.statbox.empty{opacity:.55}
+  details.pkg{border:1px solid var(--line);border-radius:8px;padding:6px 8px;margin:5px 0}
+  details.pkg summary{cursor:pointer;font-size:12px}
+  .backbar{display:flex;gap:6px;align-items:center;margin-bottom:8px}
+  .crumb{font-family:var(--mono);font-size:9.5px;color:var(--dim);letter-spacing:.06em}
+  button.mini{font-family:var(--mono);font-size:9.5px;letter-spacing:.06em;padding:4px 9px;border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--ink);cursor:pointer}
+  button.mini:hover{border-color:var(--blue)}
+  .allowbox{border:1px solid var(--line);border-radius:10px;padding:10px;margin:6px 0;background:rgba(255,255,255,.02)}
+  .allowbox.on{border-color:var(--yellow);background:rgba(245,197,66,.06)}
+  .allowbox .st{font-weight:600;margin-bottom:4px}
+  .allowbox .btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+  .allowbox button{font-family:var(--mono);font-size:10px;padding:6px 10px;border-radius:8px;border:1px solid var(--yellow);background:rgba(245,197,66,.12);color:var(--yellow);cursor:pointer}
+  .allowbox button.off{border-color:var(--red);color:var(--red);background:rgba(248,113,113,.1)}
+  .allowbox button:disabled{opacity:.5}
+  .filelist{font-family:var(--mono);font-size:10.5px;line-height:1.6;color:#c9d2e6}
+  .filelist .sub{color:var(--dim)} .filelist .mod{color:var(--yellow)}
+  @media (max-width:900px){
+    main{flex-direction:column} #panel{width:100%;min-width:0;height:48%;border-left:none;border-top:1px solid var(--line)}
+    header .co,header .repos,header .sep,#legend{display:none}
+  }
+</style>
+</head>
+<body>
+<header>
+  <span class="brand">HQ OFFICE<small>v4</small></span>
+  <span class="sep"></span>
+  <span class="co" id="coname">一人公司</span>
+  <span class="sep"></span>
+  <span><span class="dot"></span>Connected to</span>
+  <span class="repos" id="repos"></span>
+  <span class="sep"></span>
+  <span class="chip" id="livechip"></span>
+  <span class="chip halt" id="haltchip" style="display:none">⛔ HALT</span>
+  <span class="chip" id="sesschip" style="display:none"></span>
+  <span class="chip inbox" id="inboxchip" style="display:none" title="所有要你處理或裁決的事"></span>
+  <span class="spacer"></span>
+  <span id="runson"><span class="dot"></span>Runs on <b id="machine"></b></span>
+  <span class="chip" id="metachip"></span>
+  <span class="clock" id="clock"></span>
+  <a href="hq-graph.html" title="舊的力導向關係圖">🕸️</a>
+</header>
+<main>
+  <div id="stage">
+    <svg id="iso" xmlns="http://www.w3.org/2000/svg"></svg>
+    <div id="legend">
+      <span><i style="background:var(--green)"></i>進行中</span>
+      <span><i style="background:var(--yellow)"></i>等你</span>
+      <span><i style="background:var(--orange)"></i>待驗</span>
+      <span><i style="background:var(--red)"></i>異常</span>
+      <span><i style="background:#556"></i>待辦／閒置</span>
+      <span><i style="background:var(--blue)"></i>凍結</span>
+    </div>
+    <div id="zoom"><button id="zin" title="放大">＋</button><button id="zout" title="縮小">－</button><button id="zhome" title="回原位">⌂</button></div>
+  </div>
+  <aside id="panel"></aside>
+</main>
+<script>
+"use strict";
+const EMBED = /*__DATA__*/null;
+let DATA = EMBED;
+
+/* ================= 靜態配置 ================= */
+/* 六院＝六座等角平台，總院＝正中「大腦」。座標＝世界座標（等角投影前），單位 px。
+   佈局照參考圖：左上／右上／左／右／左下／右下，中心是大腦。 */
+const COURTS = [
+ {id:"plan",   name:"規劃院", en:"PLANNING",   x:-440, y:-60,  color:"#1f6f68", top:"#2e8a80", card:"above"},
+ {id:"exec",   name:"執行院", en:"EXECUTION",  x:-60,  y:-440, color:"#8f7a2e", top:"#c4a24e", card:"above"},
+ {id:"verify", name:"驗證院", en:"VERIFY",     x:360,  y:-280, color:"#2b4d8c", top:"#3e66b0", card:"right"},
+ {id:"health", name:"健檢院", en:"HEALTH",     x:510,  y:130,  color:"#2b6b52", top:"#3d8f6f", card:"right"},
+ {id:"ana",    name:"分析院", en:"ANALYSIS",   x:130,  y:510,  color:"#4a3f85", top:"#6a5cae", card:"below"},
+ {id:"store",  name:"倉管院", en:"STORAGE",    x:-280, y:360,  color:"#3c4457", top:"#586377", card:"left"},
+];
+const HQB = {id:"hqc", name:"總院", en:"THE BRAIN", x:0, y:0, color:"#161d34", top:"#242d4c", card:"below"};
+/* 標籤卡放在平台哪個頂點外側（卡 210×~110，不壓到平台） */
+function cardPos(c, size){
+  const x0=c.x-size.w/2, x1=c.x+size.w/2, y0=c.y-size.d/2, y1=c.y+size.d/2, h=size.h;
+  const top=iso(x0,y0,h), right=iso(x1,y0,h), left=iso(x0,y1,h), bottom=iso(x1,y1,h);
+  switch(c.card){
+    case "above":  return [top[0]-136, top[1]-166];
+    case "right":  return [right[0]+18, right[1]-78];
+    case "left":   return [left[0]-292, left[1]-78];
+    case "below":  return [bottom[0]-136, bottom[1]+14];
+    default:       return [right[0]+18, right[1]-78];
+  }
+}
+const PLAT = {w:310, d:260, h:30};          /* 院平台尺寸 */
+const HUB  = {w:340, d:340, h:34};          /* 總院平台尺寸 */
+const DESK_MAX = 9;                          /* 一座平台最多畫幾張桌子，多的合併成「+N」 */
+/* 部門只是資料分類（進面板） */
+const DEPTS = [
+ {id:"finance", name:"財務部", projects:["stock-bot","ai-video","trading-bot","personal-finance"]},
+ {id:"account", name:"会計部", projects:["ai-accounting","ai-accounting-for-general"]},
+ {id:"academy", name:"学業部", projects:["japan-gradschool","gre-flashcards","slam-car"]},
+ {id:"reserve", name:"預留地", projects:[], reserved:true},
+];
+const HQ_RESIDENTS = ["hq","claude-harness","vps-tokyo"];
+const COURT_DESC = {
+ plan:"把目標變成工作包與任務卡", exec:"照卡施工的地方", verify:"審查與判決",
+ health:"每日健檢與異常書", ana:"週檢、活動量與教訓蒸餾", store:"凍結與備用資源的倉庫",
+};
+const STATE_COLOR = {doing:"#34d399", todo:"#8b95ad", wait:"#f5c542", review:"#fb923c",
+                     alert:"#f87171", done:"#34d399", idle:"#556", frozen:"#60a5fa", boss:"#a78bfa"};
+const STATE_NAME  = {doing:"進行中", todo:"待辦", wait:"等你", review:"待驗", alert:"異常",
+                     done:"完成", idle:"閒置", frozen:"凍結", boss:"老闆"};
+
+/* ================= 小工具 ================= */
+const $ = s => document.querySelector(s);
+function el(tag, cls, parent, text){
+  const e = document.createElement(tag);
+  if(cls) e.className = cls;
+  if(text != null) e.textContent = text;
+  (parent || document.body).appendChild(e);
+  return e;
+}
+const SVGNS="http://www.w3.org/2000/svg";
+function sv(tag, attrs, parent, text){
+  const e=document.createElementNS(SVGNS, tag);
+  Object.keys(attrs||{}).forEach(k=>e.setAttribute(k, attrs[k]));
+  if(text!=null) e.textContent=text;
+  if(parent) parent.appendChild(e);
+  return e;
+}
+const todayStr = () => { const d=new Date(),p=n=>String(n).padStart(2,"0");
+  return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate()); };
+function daysAgo(d){ try{ return Math.round((new Date(todayStr())-new Date(d))/86400000);}catch(e){return 999;} }
+function nodeById(id){ return (DATA.nodes||[]).find(n => n.id === id); }
+function isFrozen(n){
+  const p = n.portfolio||{};
+  return (p.light||"").indexOf("⏸")>=0 || (p.role||"").indexOf("凍")>=0;
+}
+function pkgOf(stem){ return stem.replace(/\.md$/i,"").replace(/-\d+$/,""); }
+function groupPkgs(cards){ const g={}; cards.forEach(c=>{ const k=pkgOf(c.file); (g[k]=g[k]||[]).push(c); }); return g; }
+function cardsReady(){
+  const r = ((DATA.queue||{}).states||{}).ready||{};
+  return [].concat(r.mac||[], r.windows||[], r.cloud||[], r.any||[]);
+}
+function findProjectOfCard(c){
+  const hay = (c.file+" "+(c.title||"")).toLowerCase();
+  let best=null;
+  (DATA.nodes||[]).forEach(n=>{
+    if(!n.repo) return;
+    if(hay.indexOf(n.id.toLowerCase())>=0 && (!best || n.id.length>best.length)) best=n.id;
+  });
+  return best;
+}
+function machineFlag(m){
+  if(!m) return "";
+  const s = m.toLowerCase();
+  if(s.indexOf("win")>=0) return "🪟";
+  if(s.indexOf("mac")>=0) return "🍎";
+  if(s.indexOf("cloud")>=0) return "☁️";
+  return "";
+}
+const thisFlag = () => DATA.machine==="Windows" ? "🪟" : "🍎";
+const stem = c => (c.file||"").replace(/\.md$/i,"");
+const shortTitle = c => { const t=(c.title||"").replace(/^\S+\s*/,""); return t.length>60? t.slice(0,58)+"…" : t; };
+function lightColor(l){
+  if(!l) return "#6b7280";
+  if(l.indexOf("🟢")>=0) return "#34d399";
+  if(l.indexOf("🟡")>=0) return "#f5c542";
+  if(l.indexOf("🔴")>=0) return "#f87171";
+  if(l.indexOf("⏸")>=0) return "#60a5fa";
+  return "#6b7280";
+}
+
+/* ================= 場景資料（六院各自有哪些桌子、標籤卡寫什麼） ================= */
+function sceneCtx(){
+  const q = DATA.queue||{}; const states = q.states||{};
+  const running = states.running||[], review = states.review||[],
+        backlog = states.backlog||[], ready = cardsReady(), done = states.done||[];
+  const doneToday = done.filter(c=>c.mtime===todayStr());
+  const kinds = ((DATA.books||{}).kinds||{});
+  const hk = kinds["健檢"]||{count:0,recent:[]}, ab = kinds["分析"]||{count:0,recent:[]},
+        vb = kinds["驗證審察"]||{count:0,recent:[]};
+  const it = (DATA.books||{}).iteration_log||{};
+  const frozen = (DATA.nodes||[]).filter(n=>n.repo&&isFrozen(n));
+  const healthRecent = hk.recent.filter(r=>r.mtime && daysAgo(r.mtime)<=2);
+  const tg = DATA.targets||{}; const gov = DATA.governance||{}; const gd=(gov.guard||{}).by_decision||{};
+  const S = DATA.sessions||{}; const sc = S.counts||{};
+  const act7 = (DATA.nodes||[]).reduce((a,n)=>a+(((n.ai_activity||{})["7"]||{}).msgs||0),0);
+  const cardDesk = (c, st, sub) => ({key:"card:"+c.file, label:stem(c), state:st, sub:sub||shortTitle(c),
+    tip:(c.title||"")+(c.machine?"・"+machineFlag(c.machine)+c.machine:"")+(c.mtime?"・"+c.mtime:""),
+    click:()=>openPanel("card:"+c.file)});
+  const roleDesk = (label, st, sub, kind) => ({key:"role:"+label, label, state:st, sub, tip:sub, role:true, click:()=>openPanel(kind)});
+  const weekly = ab.recent.find(r=>/週檢/.test(r.file));
+
+  const courts = {
+    plan: {
+      desks: backlog.map(c=>cardDesk(c,"wait","待核可")).concat([
+        roleDesk("目標書官","idle",`目標書 ${tg.approved||0}/${tg.total||0} 核可`,"plan"),
+        roleDesk("週檢官", weekly&&daysAgo(weekly.mtime)<=7?"doing":"idle", weekly?`上次 ${weekly.mtime}`:"還沒跑過","plan")]),
+      metrics:[["待核可", backlog.length],["工作包", Object.keys(groupPkgs(backlog.concat(ready))).length]],
+      foot:[["Doing",backlog.length],["Next",ready.length],["Done",tg.approved||0]],
+      warn: backlog.length? `${backlog.length} 張等你核可` : "",
+    },
+    exec: {
+      desks: running.map(c=>cardDesk(c,"doing","跑中")).concat(
+             ready.map(c=>cardDesk(c,"todo","已核可・等開工")),
+             [roleDesk("Runner", running.length?"doing":"idle", "launchd 09:20／14:20／19:20","exec")],
+             doneToday.map(c=>cardDesk(c,"done","今日完成"))),
+      metrics:[["進行中", running.length],["今日完成", doneToday.length]],
+      foot:[["Doing",running.length],["Next",ready.length],["Done",done.length]],
+      warn: q.halt ? "HALT 停工" : "", warnRed: !!q.halt,
+    },
+    verify: {
+      desks: review.map(c=>cardDesk(c,"review","備妥交回・等判決")).concat([
+        roleDesk("Codex 審查官","idle",`APPROVE ${gov.approve_rounds||0}／${gov.total_reviews||0} 輪`,"verify"),
+        roleDesk("Guard 守衛", (gd.deny||0)?"doing":"idle", `30 天擋 ${gd.deny||0}・問 ${gd.ask||0}`,"verify")]),
+      metrics:[["待驗", review.length],["審查書", vb.count||0]],
+      foot:[["Doing",review.length],["Next",0],["Done",gov.approve_rounds||0]],
+      warn: review.length? `${review.length} 張等你判決` : "",
+    },
+    health: {
+      desks: healthRecent.map(r=>({key:"hb:"+r.file,label:r.file.replace(/\.md$/,"").slice(0,18),state:"alert",sub:"異常書 "+r.mtime,tip:r.file,click:()=>openPanel("health")}))
+        .concat([roleDesk("每日健檢", healthRecent.length?"alert":"idle", healthRecent.length?`近 2 天 ${healthRecent.length} 本異常書`:"今日正常（零產出）","health")],
+          hk.recent.filter(r=>healthRecent.indexOf(r)<0).slice(0,3).map(r=>({key:"hb:"+r.file,label:r.file.replace(/\.md$/,"").slice(0,18),state:"done",sub:"健檢書 "+r.mtime,tip:r.file,click:()=>openPanel("health")}))),
+      metrics:[["異常書", healthRecent.length],["歷史健檢", hk.count||0]],
+      foot:[["Doing",healthRecent.length],["Next",0],["Done",hk.count||0]],
+      warn: healthRecent.length? `${healthRecent.length} 本異常書` : "", warnRed:true,
+    },
+    ana: {
+      desks: ab.recent.slice(0,4).map(r=>({key:"ab:"+r.file,label:r.file.replace(/\.md$/,"").slice(0,18),state:daysAgo(r.mtime)<=7?"doing":"done",sub:"分析書 "+r.mtime,tip:r.file,click:()=>openPanel("ana")}))
+        .concat([roleDesk("迭代紀錄","idle",`${it.entries||0} 條教訓`,"ana"),
+                 roleDesk("活動量", act7?"doing":"idle", `近 7 天 ${act7} 則訊息`,"ana")]),
+      metrics:[["分析書", ab.count||0],["教訓", it.entries||0]],
+      foot:[["Doing",ab.recent.filter(r=>daysAgo(r.mtime)<=7).length],["Next",0],["Done",ab.count||0]],
+      warn:"",
+    },
+    store: {
+      desks: frozen.map(n=>({key:"proj:"+n.id,label:n.label,state:"frozen",sub:((n.portfolio||{}).light||"")+" 凍結到 11/29",tip:(n.portfolio||{}).status||"",click:()=>openPanel("proj:"+n.id)})),
+      metrics:[["封存", frozen.length],["歸檔卡", done.length]],
+      foot:[["Doing",0],["Next",0],["Done",frozen.length]],
+      warn:"",
+    },
+  };
+  /* 總院：每個 session＝一個 agent（活動中／等你／閒置），外加三個設施 */
+  /* 總院只畫「活動中」與「等你」的 session；閒置的只算數（不然大腦會被閒置桌淹掉） */
+  const sessDesks = (S.sessions||[]).filter(s=>s.state!=="idle").slice(0,8).map(s=>{
+    const n=s.project?nodeById(s.project):null;
+    const st = s.state==="live"?"doing":(s.state==="waiting"?"wait":"idle");
+    return {key:"sess:"+s.sid, label:(n?n.label:"未歸戶")+"・"+s.sid.slice(0,4), state:st,
+      sub:s.why+(s.msg?"："+s.msg:""), bubble: s.state==="live"?(s.tool||"").slice(0,22):(s.state==="waiting"?"等你按允許":""),
+      tip:`${s.last}・${s.where}・${s.sid}`, click:()=>openPanel(n?"proj:"+n.id:"hq")};
+  });
+  const facil = HQ_RESIDENTS.map(id=>nodeById(id)).filter(Boolean).map(n=>({key:"proj:"+n.id,label:n.label,state:((n.live||{}).waiting?"wait":((n.live||{}).live?"doing":"idle")),sub:(n.portfolio||{}).status||"",tip:n.id,facility:true,click:()=>openPanel("proj:"+n.id)}));
+  courts.hqc = {
+    desks: sessDesks.concat(facil),
+    metrics:[["活動中", sc.live||0],["等你", sc.waiting||0]],
+    foot:[["Live",sc.live||0],["Wait",sc.waiting||0],["Idle",sc.idle||0]],
+    warn: q.halt?"HALT":(sc.waiting?`${sc.waiting} 個 session 等你`:""), warnRed: !!(q.halt||sc.waiting),
+  };
+  return {q, courts, running, review, backlog, ready, done, doneToday, S};
+}
+
+/* ================= 等角投影與場景繪製 ================= */
+const ISO = {cos:0.866, sin:0.5};
+function iso(x,y,z){ return [(x-y)*ISO.cos, (x+y)*ISO.sin-(z||0)]; }
+const P = pts => pts.map(p=>p.join(",")).join(" ");
+function shade(hex, k){  /* 顏色乘上係數（做平台側面的明暗） */
+  const n=parseInt(hex.slice(1),16); const r=n>>16,g=(n>>8)&255,b=n&255;
+  const f=v=>Math.max(0,Math.min(255,Math.round(v*k)));
+  return "#"+[f(r),f(g),f(b)].map(v=>v.toString(16).padStart(2,"0")).join("");
+}
+/* 等角長方體：cx,cy＝底面中心（世界座標），w 沿 x、d 沿 y、h 向上。
+   opt.grad＝頂面用漸層 id；opt.left/right＝側面自訂色；opt.edge＝頂面描邊色 */
+function box(parent, cx, cy, w, d, h, color, cls, z0, opt){
+  z0=z0||0; opt=opt||{};
+  const x0=cx-w/2, x1=cx+w/2, y0=cy-d/2, y1=cy+d/2;
+  const g=sv("g",{class:cls||""},parent);
+  sv("polygon",{points:P([iso(x0,y1,z0),iso(x1,y1,z0),iso(x1,y1,z0+h),iso(x0,y1,z0+h)]),fill:opt.left||shade(color,.58),class:"plat-side"},g);
+  sv("polygon",{points:P([iso(x1,y0,z0),iso(x1,y1,z0),iso(x1,y1,z0+h),iso(x1,y0,z0+h)]),fill:opt.right||shade(color,.74),class:"plat-side"},g);
+  sv("polygon",{points:P([iso(x0,y0,z0+h),iso(x1,y0,z0+h),iso(x1,y1,z0+h),iso(x0,y1,z0+h)]),fill:opt.grad?`url(#${opt.grad})`:color,
+     stroke:opt.edge||"rgba(255,255,255,.22)",class:"plat-top"},g);
+  return g;
+}
+/* 平台底下的柔影 */
+function platShadow(parent, cx, cy, w, d){
+  const [sx,sy]=iso(cx+18,cy+18,0);
+  sv("ellipse",{cx:sx,cy:sy+14,rx:w*1.05,ry:d*0.56,fill:"url(#shadow)"},parent);
+}
+const hashOf = str => { let h=0; for(let i=0;i<str.length;i++) h=(h*31+str.charCodeAt(i))>>>0; return h; };
+const SHIRTS=["#e98b8b","#f0a26b","#e3c36c","#8fc7e6","#a9d68f","#c9b3dd","#f3a6c4","#7fcfc0"];
+const HAIRS=["#2a2333","#4d3021","#7a2e2e","#d9b06a","#1f2f4f","#3c3c3c"];
+const SKINS=["#f1c9a8","#e8b48f","#d99c74","#f5d6bd"];
+function deskSlots(n){  /* 平台上桌子的局部座標：3 欄格子，從後排往前排 */
+  const cols=3, gapX=98, gapY=82, rows=Math.ceil(n/cols);
+  const out=[];
+  for(let i=0;i<n;i++){ const r=Math.floor(i/cols), c=i%cols;
+    out.push([(c-(cols-1)/2)*gapX - 20, (r-(rows-1)/2)*gapY - 10]); }
+  return out;
+}
+/* 一張桌子＋一個 agent＋螢幕＋名牌（＋等你的警告／對話泡泡）——向參考圖看齊：
+   木紋桌、椅子、鍵盤、咖啡杯、彩色程式碼螢幕、有頭髮有手臂的小人 */
+function drawDesk(parent, wx, wy, z, d, courtColor){
+  const col = STATE_COLOR[d.state]||"#8b95ad";
+  const hsh = hashOf(d.key||d.label||"x");
+  const g=sv("g",{class:"agent"},parent);
+  sv("title",{},g,(d.label||"")+"　"+(d.tip||d.sub||""));
+  /* 地上的影子 */
+  const [shx,shy]=iso(wx+2,wy-8,z);
+  sv("ellipse",{cx:shx,cy:shy+6,rx:50,ry:21,fill:"url(#shadow)"},g);
+  /* 椅子（在桌子後方；y 小＝離觀者遠）：椅背＋坐墊 */
+  const chairCol = d.role ? shade(courtColor,.85) : "#2f6b5f";
+  box(g, wx, wy-46, 22, 5, 24, chairCol, "", z, {edge:"rgba(255,255,255,.12)"});          /* 椅背 */
+  box(g, wx, wy-36, 24, 18, 9, shade(chairCol,1.15), "", z, {edge:"rgba(255,255,255,.12)"}); /* 坐墊 */
+  /* 小人 */
+  const skin = SKINS[hsh%SKINS.length], hair = d.facility? "#3b4252" : HAIRS[(hsh>>3)%HAIRS.length];
+  const shirt = d.role ? shade(courtColor,1.25) : (d.facility ? "#8a97b3" : SHIRTS[(hsh>>5)%SHIRTS.length]);
+  const [hx,hy]=iso(wx,wy-34,z+38);                    /* 頭心 */
+  const bodyTop=hy+6;
+  sv("path",{d:`M${hx-9},${bodyTop+22} L${hx-9},${bodyTop+6} Q${hx-9},${bodyTop} ${hx-3},${bodyTop} L${hx+3},${bodyTop} Q${hx+9},${bodyTop} ${hx+9},${bodyTop+6} L${hx+9},${bodyTop+22} Z`,
+     fill:shirt,stroke:"rgba(0,0,0,.35)","stroke-width":.7},g);                             /* 身體 */
+  /* 手臂：兩條斜向桌面的圓角條＋手 */
+  [[-1,1],[1,-1]].forEach(([sg])=>{
+    sv("rect",{x:hx+sg*8-3,y:bodyTop+8,width:6,height:14,rx:3,fill:shirt,stroke:"rgba(0,0,0,.3)","stroke-width":.6,
+       transform:`rotate(${sg*-28} ${hx+sg*8} ${bodyTop+8})`},g);
+    sv("circle",{cx:hx+sg*13,cy:bodyTop+21,r:2.6,fill:skin},g);
+  });
+  sv("circle",{cx:hx,cy:hy,r:7.5,fill:skin,stroke:"rgba(0,0,0,.35)","stroke-width":.7},g);   /* 頭 */
+  sv("path",{d:`M${hx-7.6},${hy-1} a7.6,7.6 0 0 1 15.2,0 l0,-1.5 q-2,-3 -7.6,-3 q-5.6,0 -7.6,3z`,fill:hair},g); /* 頭髮 */
+  sv("circle",{cx:hx-2.6,cy:hy+1,r:.8,fill:"#2a2333"},g); sv("circle",{cx:hx+2.6,cy:hy+1,r:.8,fill:"#2a2333"},g);
+  /* 桌子：木紋色＋兩隻前腳 */
+  box(g, wx, wy, 64, 32, 15, "#e9dab8", "", z, {left:"#c6ae86",right:"#d9c39c",edge:"rgba(255,255,255,.35)"});
+  const [l1x,l1y]=iso(wx-28,wy+13,z), [l2x,l2y]=iso(wx+28,wy+13,z);
+  sv("rect",{x:l1x-1.5,y:l1y-9,width:3,height:9,fill:"#5b4a36"},g);
+  sv("rect",{x:l2x-1.5,y:l2y-9,width:3,height:9,fill:"#5b4a36"},g);
+  /* 鍵盤與咖啡杯 */
+  sv("polygon",{points:P([iso(wx-11,wy+1,z+15.3),iso(wx+11,wy+1,z+15.3),iso(wx+11,wy+8,z+15.3),iso(wx-11,wy+8,z+15.3)]),fill:"#2b3148",stroke:"rgba(255,255,255,.15)","stroke-width":.5},g);
+  const [cux,cuy]=iso(wx+23,wy+5,z+15);
+  sv("ellipse",{cx:cux,cy:cuy,rx:3.4,ry:2,fill:"#f6f1e7",stroke:"#8b7355","stroke-width":.6},g);
+  sv("ellipse",{cx:cux,cy:cuy,rx:2.2,ry:1.2,fill:"#5a3a22"},g);
+  /* 螢幕：立在桌子後緣，帶底座、深色面板、彩色程式碼 */
+  const [s0x,s0y]=iso(wx-19,wy-12,z+15), [s1x,s1y]=iso(wx+19,wy-12,z+15);
+  const SH=25;
+  const pt=(f,h)=>[s0x+(s1x-s0x)*f, s0y+(s1y-s0y)*f-h];
+  sv("polygon",{points:P([pt(.42,0),pt(.58,0),pt(.58,3),pt(.42,3)]),fill:"#3b4766"},g);          /* 底座 */
+  sv("polygon",{points:P([pt(0,3),pt(1,3),pt(1,3+SH),pt(0,3+SH)]),fill:"#3b4766",stroke:"#55658c","stroke-width":.8},g); /* 邊框 */
+  const live = d.state==="doing"||d.state==="wait"||d.state==="alert";
+  sv("polygon",{points:P([pt(.05,5),pt(.95,5),pt(.95,SH+1),pt(.05,SH+1)]),fill:"#0c1530"},g);
+  sv("polygon",{points:P([pt(.05,5),pt(.95,5),pt(.95,SH+1),pt(.05,SH+1)]),fill:col,opacity:live?.32:.08,class:live?"screen-live":""},g);
+  const CODE=["#7dd3fc","#f9a8d4","#fde68a","#a7f3d0","#e5e7eb","#c4b5fd"];
+  for(let i=0;i<5;i++){ const ind=(i%3)*0.08, w=0.28+(((hsh>>i)*17)%40)/100;
+    const a=pt(.1+ind,SH-2-i*4.2), b=pt(Math.min(.9,.1+ind+w),SH-2-i*4.2);
+    sv("line",{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:CODE[(i+hsh)%CODE.length],"stroke-width":1.3,"stroke-linecap":"round",opacity:.9},g); }
+  /* 名牌（有一根細桿撐著） */
+  const [nx,ny]=iso(wx,wy-12,z+15);
+  const label=(d.label||"").toUpperCase().slice(0,16);
+  const tw=Math.max(36, label.length*5.4+12);
+  sv("line",{x1:nx,y1:ny-SH-3,x2:nx,y2:ny-SH-8,stroke:"rgba(255,255,255,.35)","stroke-width":.8},g);
+  const sign=sv("g",{class:"sign "+(d.state||"")},g);
+  sv("rect",{x:nx-tw/2,y:ny-SH-21,width:tw,height:13,rx:6.5},sign);
+  sv("text",{x:nx,y:ny-SH-11.5},sign,label);
+  /* 等你＝黃色驚嘆號三角；待驗橘；異常紅 */
+  if(d.state==="wait"||d.state==="alert"||d.state==="review"){
+    const c2 = d.state==="alert"?"#f87171":(d.state==="review"?"#fb923c":"#f5c542");
+    const ty=ny-SH-26;
+    const w=sv("g",{},g);
+    sv("polygon",{points:P([[nx,ty-15],[nx+9,ty],[nx-9,ty]]),fill:c2,stroke:"#3a2f10","stroke-width":.9,"stroke-linejoin":"round"},w);
+    sv("text",{x:nx,y:ty-2,"text-anchor":"middle","font-size":"10","font-weight":"700",fill:"#2a2010","font-family":"var(--mono)"},w,"!");
+  }
+  /* 對話泡泡（session 正在用的工具） */
+  if(d.bubble){
+    const bw=Math.max(40,d.bubble.length*4.8+12); const b=sv("g",{class:"bubble"},g);
+    sv("rect",{x:hx+9,y:hy-26,width:bw,height:14,rx:7},b);
+    sv("polygon",{points:P([[hx+12,hy-12],[hx+19,hy-12],[hx+10,hy-5]]),fill:"#fff"},b);
+    sv("text",{x:hx+15,y:hy-16.5},b,d.bubble);
+  }
+  g.addEventListener("click",ev=>{ ev.stopPropagation(); if(d.click) d.click(); });
+  return g;
+}
+function drawLabelCard(parent, sx, sy, cfg, info, count){
+  const w=210, h= info.warn? 122:106;
+  const g=sv("g",{class:"lbl"+(info.warnRed&&info.warn?" halted":""),transform:`translate(${sx},${sy}) scale(1.3)`},parent);
+  sv("rect",{x:0,y:0,width:w,height:h,rx:8,class:"box"},g);
+  sv("circle",{cx:14,cy:15,r:3.5,fill:cfg.top},g);
+  sv("text",{x:22,y:18,class:"t"},g,cfg.name+"  ·  "+cfg.en);
+  sv("text",{x:w/2-22,y:48,class:"big","text-anchor":"end"},g,String(count));
+  sv("text",{x:w/2-16,y:47,class:"small"},g,"agents");
+  info.metrics.forEach(([k,v],i)=>{
+    sv("text",{x:14,y:66+i*14,class:"k"},g,k);
+    sv("text",{x:w-14,y:66+i*14,class:"v"},g,String(v));
+  });
+  let fx=14;
+  info.foot.forEach(([k,v])=>{
+    sv("text",{x:fx,y:96,class:"foot"},g,k); fx+=k.length*5.4+4;
+    sv("text",{x:fx,y:96,class:"footv"},g,String(v)); fx+=String(v).length*6.5+12;
+  });
+  if(info.warn){
+    const wg=sv("g",{class:info.warnRed?"warn red":"warn"},g);
+    sv("rect",{x:14,y:103,width:w-28,height:13,rx:6},wg);
+    sv("text",{x:w/2,y:112.5},wg,"⚠ "+info.warn);
+  }
+  return g;
+}
+
+let _sceneSig="";
+function buildScene(force){
+  const ctx=sceneCtx();
+  $("#haltchip").style.display = ctx.q.halt ? "" : "none";
+  const sig=JSON.stringify(Object.keys(ctx.courts).map(k=>[k,ctx.courts[k].desks.map(d=>d.key+d.state+(d.bubble||"")),ctx.courts[k].metrics,ctx.courts[k].warn]))+(ctx.q.halt?"H":"");
+  if(!force && sig===_sceneSig) return;
+  _sceneSig=sig;
+  const svg=$("#iso"); while(svg.firstChild) svg.removeChild(svg.firstChild);
+  const defs=sv("defs",{},svg);
+  const grad=sv("radialGradient",{id:"hubglow"},defs);
+  sv("stop",{offset:"0%","stop-color":"#93c5fd","stop-opacity":".30"},grad);
+  sv("stop",{offset:"100%","stop-color":"#93c5fd","stop-opacity":"0"},grad);
+  const shg=sv("radialGradient",{id:"shadow"},defs);            /* 用漸層代替模糊濾鏡（濾鏡每幀重算，8GB Mac 會卡） */
+  sv("stop",{offset:"0%","stop-color":"#000","stop-opacity":".42"},shg);
+  sv("stop",{offset:"60%","stop-color":"#000","stop-opacity":".22"},shg);
+  sv("stop",{offset:"100%","stop-color":"#000","stop-opacity":"0"},shg);
+  COURTS.concat([HQB]).forEach(c=>{
+    const lg=sv("linearGradient",{id:"g-"+c.id,x1:"0",y1:"0",x2:"1",y2:"1"},defs);
+    sv("stop",{offset:"0%","stop-color":shade(c.top,1.18)},lg);
+    sv("stop",{offset:"55%","stop-color":c.top},lg);
+    sv("stop",{offset:"100%","stop-color":shade(c.top,.82)},lg);
+  });
+  const root=sv("g",{id:"world"},svg);
+  const layerConn=sv("g",{style:"pointer-events:none"},root), layerPlat=sv("g",{},root), layerLbl=sv("g",{},root);
+
+  /* 連線：每院 → 大腦（有活動的線走得快、變黃） */
+  const [hx,hy]=iso(HQB.x,HQB.y,HUB.h);
+  COURTS.forEach(c=>{
+    const [cx,cy]=iso(c.x,c.y,PLAT.h);
+    const busy = ctx.courts[c.id].desks.some(d=>d.state==="doing");
+    const mx=(cx+hx)/2, my=(cy+hy)/2-60;
+    sv("path",{d:`M${cx},${cy} Q${mx},${my} ${hx},${hy}`,class:"conn"+(busy?" busy":"")},layerConn);
+  });
+  sv("circle",{cx:hx,cy:hy,r:210,fill:"url(#hubglow)"},layerConn);
+
+  /* 平台＋桌子：依深度（x+y）排序，遠的先畫 */
+  const items = COURTS.map(c=>({cfg:c, size:PLAT, depth:c.x+c.y})).concat([{cfg:HQB,size:HUB,depth:0,hub:true}]);
+  items.sort((a,b)=>a.depth-b.depth);
+  items.forEach(it=>{
+    const c=it.cfg, info=ctx.courts[c.id];
+    platShadow(layerPlat, c.x, c.y, it.size.w, it.size.d);
+    const g=box(layerPlat, c.x, c.y, it.size.w, it.size.d, it.size.h, c.top, "plat click"+(ctx.q.halt&&(c.id==="exec"||c.id==="hqc")?" halted":""), 0,
+                {grad:"g-"+c.id, left:shade(c.color,.62), right:shade(c.color,.85), edge:"rgba(255,255,255,.28)"});
+    g.addEventListener("click",()=>openPanel(c.id==="hqc"?"hq":c.id));
+    sv("title",{},g,c.name+"：點開看細節");
+    if(it.hub){
+      /* 大腦：平台上的神經網路 */
+      const pts=[]; for(let i=0;i<16;i++){ const a=i*2.399, r=12+((i*53)%58); pts.push([c.x-85+Math.cos(a)*r, c.y-85+Math.sin(a)*r*0.9]); }
+      const net=sv("g",{},layerPlat);
+      for(let i=0;i<pts.length;i++) for(let j=i+1;j<pts.length;j++){
+        const dx=pts[i][0]-pts[j][0], dy=pts[i][1]-pts[j][1]; if(dx*dx+dy*dy<60*60){
+          const [x1,y1]=iso(pts[i][0],pts[i][1],HUB.h), [x2,y2]=iso(pts[j][0],pts[j][1],HUB.h);
+          sv("line",{x1,y1,x2,y2,class:"brain-edge"},net); } }
+      const liveN=(ctx.S.counts||{}).live||0;
+      pts.forEach((p,i)=>{ const [x,y]=iso(p[0],p[1],HUB.h); sv("circle",{cx:x,cy:y,r:i<liveN*3?2.6:1.8,class:"brain-node"+(i<liveN*3?" hot":"")},net); });
+      const [tx,ty]=iso(c.x-85,c.y-85,HUB.h);
+      sv("text",{x:tx,y:ty-46,"text-anchor":"middle","font-family":"var(--mono)","font-size":"8.5","letter-spacing":".2em",fill:"#c9d2e6"},net,"THE BRAIN");
+    }
+    /* 桌子 */
+    const desks=info.desks.slice(0,DESK_MAX);
+    const slots=deskSlots(desks.length);
+    const order=desks.map((d,i)=>({d,s:slots[i]})).sort((a,b)=>(a.s[0]+a.s[1])-(b.s[0]+b.s[1]));
+    order.forEach(({d,s})=>drawDesk(layerPlat, c.x+s[0]+(it.hub?40:0), c.y+s[1]+(it.hub?40:0), it.size.h, d, c.top));
+    if(info.desks.length>DESK_MAX){
+      const [ox,oy]=iso(c.x+it.size.w/2-30, c.y+it.size.d/2-16, it.size.h);
+      const more=sv("g",{class:"sign"},layerPlat);
+      sv("rect",{x:ox-18,y:oy-8,width:36,height:12,rx:3},more); sv("text",{x:ox,y:oy+1},more,`+${info.desks.length-DESK_MAX}`);
+    }
+    /* 標籤卡：放在平台上緣外側 */
+    const [lx,ly]=cardPos(c, it.size);
+    drawLabelCard(layerLbl, lx, ly, c, info, info.desks.length);
+  });
+  fitView(true);
+}
+
+/* ================= 視角：拖曳、滾輪、按鈕 ================= */
+const VIEW={x:-900,y:-560,w:1800,h:1120};
+let _homeView=null;
+function applyView(){ $("#iso").setAttribute("viewBox",`${VIEW.x} ${VIEW.y} ${VIEW.w} ${VIEW.h}`); }
+function fitView(reset){
+  const svg=$("#iso"); const bb=svg.querySelector("#world"); if(!bb) return;
+  const b=bb.getBBox(); const pad=40;
+  const ar=svg.clientWidth/Math.max(1,svg.clientHeight);
+  let w=b.width+pad*2, h=b.height+pad*2;
+  if(w/h<ar) w=h*ar; else h=w/ar;
+  const v={x:b.x+b.width/2-w/2, y:b.y+b.height/2-h/2, w, h};
+  _homeView=v;
+  if(reset || !VIEW.init){ Object.assign(VIEW,v,{init:true}); applyView(); }
+}
+function zoomAt(k, px, py){
+  const svg=$("#iso"); const r=svg.getBoundingClientRect();
+  const fx=px==null?.5:(px-r.left)/r.width, fy=py==null?.5:(py-r.top)/r.height;
+  const nw=Math.max(300,Math.min(6000,VIEW.w*k)), nh=nw*(VIEW.h/VIEW.w);
+  VIEW.x += (VIEW.w-nw)*fx; VIEW.y += (VIEW.h-nh)*fy; VIEW.w=nw; VIEW.h=nh; applyView();
+}
+(function bindView(){
+  const st=$("#stage"), svg=$("#iso"); let drag=null;
+  st.addEventListener("mousedown",e=>{ if(e.button!==0) return; drag={x:e.clientX,y:e.clientY,vx:VIEW.x,vy:VIEW.y}; st.classList.add("drag"); });
+  let raf=0;
+  window.addEventListener("mousemove",e=>{ if(!drag) return; const r=svg.getBoundingClientRect();
+    VIEW.x=drag.vx-(e.clientX-drag.x)*VIEW.w/r.width; VIEW.y=drag.vy-(e.clientY-drag.y)*VIEW.h/r.height;
+    if(!raf) raf=requestAnimationFrame(()=>{ raf=0; applyView(); }); });
+  window.addEventListener("mouseup",()=>{ drag=null; st.classList.remove("drag"); });
+  st.addEventListener("wheel",e=>{ e.preventDefault(); zoomAt(e.deltaY>0?1.1:0.9, e.clientX, e.clientY); },{passive:false});
+  let touch=null;
+  st.addEventListener("touchstart",e=>{ if(e.touches.length===1){ const t=e.touches[0]; touch={x:t.clientX,y:t.clientY,vx:VIEW.x,vy:VIEW.y}; } },{passive:true});
+  st.addEventListener("touchmove",e=>{ if(!touch||e.touches.length!==1) return; const t=e.touches[0], r=svg.getBoundingClientRect();
+    VIEW.x=touch.vx-(t.clientX-touch.x)*VIEW.w/r.width; VIEW.y=touch.vy-(t.clientY-touch.y)*VIEW.h/r.height; applyView(); },{passive:true});
+  st.addEventListener("touchend",()=>touch=null);
+  $("#zin").addEventListener("click",()=>zoomAt(0.8));
+  $("#zout").addEventListener("click",()=>zoomAt(1.25));
+  $("#zhome").addEventListener("click",()=>{ if(_homeView){ Object.assign(VIEW,_homeView); applyView(); } });
+  window.addEventListener("resize",()=>fitView(false));
+})();
+
+/* ================= 一鍵全允（serve.py 的唯一寫入端點） ================= */
+const ALLOW_KEY = (()=>{
+  const q = new URLSearchParams(location.search).get("k");
+  try{ if(q) localStorage.setItem("hqk", q); return q || localStorage.getItem("hqk") || ""; }
+  catch(e){ return q || ""; }
+})();
+let allowState = null;
+async function allowFetch(minutes){
+  if(!ALLOW_KEY) throw new Error("沒有通行碼");
+  const url = "api/allow?k=" + encodeURIComponent(ALLOW_KEY);
+  const r = await fetch(url, minutes==null ? {cache:"no-store"} :
+    {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({minutes})});
+  if(!r.ok) throw new Error((await r.json().catch(()=>({}))).error || ("HTTP "+r.status));
+  return r.json();
+}
+function fmtLeft(sec){
+  if(sec<=0) return "";
+  const h=Math.floor(sec/3600), m=Math.round((sec%3600)/60);
+  return h? `${h} 小時 ${m} 分` : `${m} 分`;
+}
+function allowSection(P){
+  const box = el("div","allowbox",P);
+  const st  = el("div","st",box);
+  const sub = el("p","dimtxt",box);
+  const btns= el("div","btns",box);
+  function paint(){
+    const on = allowState && allowState.on;
+    box.className = "allowbox" + (on ? " on" : "");
+    st.textContent = on ? `🔓 全允開啟中——還有 ${fmtLeft(allowState.remaining_sec)}`
+                        : "🔒 全允關閉——AI 要用工具時照常跳出來問你";
+    btns.innerHTML="";
+    if(!ALLOW_KEY){
+      sub.textContent = "這台裝置還沒有通行碼。用伺服器終端機印出來的那個網址（後面帶 ?k=…）開一次，就會記住。";
+      return;
+    }
+    sub.textContent = on
+      ? "開啟期間，本來會跳出來問你的一般權限詢問會自動放行。紅線不受影響：碰錢、實盤、對外發送、刪除，guard 一樣會擋下來問你。時間到自動關。"
+      : "按下去之後，本來會跳出來問你的一般權限詢問會自動放行，時間到自動關。紅線（錢／實盤／對外發送／刪除）不受影響，guard 照擋。";
+    const mk = (label, mins, cls) => {
+      const b = el("button", cls||"", btns, label);
+      b.addEventListener("click", async ()=>{
+        btns.querySelectorAll("button").forEach(x=>x.disabled=true);
+        try{ allowState = await allowFetch(mins); }
+        catch(e){ sub.textContent = "失敗：" + e.message; }
+        paint();
+      });
+    };
+    if(on){ mk("🔒 立刻關閉", 0, "off"); mk("＋30 分", allowState.remaining_sec/60 + 30 | 0); }
+    else { mk("🔓 開 30 分", 30); mk("🔓 開 2 小時", 120); mk("🔓 開 8 小時", 480); }
+  }
+  paint();
+  allowFetch(null).then(s2=>{ allowState=s2; paint(); })
+                  .catch(e=>{ sub.textContent = "讀不到開關狀態：" + e.message +
+                    "（伺服器要是舊版就重開一次 hq.command）"; });
+}
+
+/* ================= 面板 ================= */
+let panelState = {kind:"hq"};
+let panelHist = [];
+function openPanel(kind){
+  if(panelState.kind && panelState.kind!==kind){
+    panelHist.push(panelState.kind);
+    if(panelHist.length>20) panelHist.shift();
+  }
+  panelState={kind}; renderPanel();
+  const P=$("#panel"); P.scrollTop=0;
+}
+function panelBack(){ panelState={kind: panelHist.pop() || "hq"}; renderPanel(); }
+const COURT_NAME = {plan:"規劃院",exec:"執行院",verify:"驗證院",health:"健檢院",ana:"分析院",store:"倉管院"};
+const PANEL_NAME = k =>
+  k==="hq" ? "總院" : k==="inbox" ? "要你處理" : (COURT_NAME[k] ? COURT_NAME[k] :
+    (k.startsWith("proj:") ? (nodeById(k.slice(5))||{}).label || k.slice(5) :
+     k.startsWith("dept:") ? "部門" : k.startsWith("card:") ? k.slice(5).replace(/\.md$/,"") : k));
+function h2(box, icon, title){ el("h2","",box, icon+" "+title); return box; }
+function findCard(file){
+  const st=(DATA.queue||{}).states||{};
+  const all=[].concat((st.running||[]).map(c=>[c,"doing","執行院"]),cardsReady().map(c=>[c,"todo","執行院"]),
+    (st.backlog||[]).map(c=>[c,"wait","規劃院"]),(st.review||[]).map(c=>[c,"review","驗證院"]),
+    (st.done||[]).map(c=>[c,"done","倉管院"]),(st.cancelled||[]).map(c=>[c,"idle","撤案"]));
+  return all.find(([c])=>c.file===file);
+}
+function taskRow(box, c, st, where){
+  const r=el("div","task",box);
+  el("span","badge "+st,r,STATE_NAME[st]||st);
+  const b=el("div","body",r);
+  el("div","title",b,stem(c)+"　"+shortTitle(c));
+  const bits=[where]; const pid=findProjectOfCard(c); if(pid) bits.push((nodeById(pid)||{}).label||pid);
+  if(c.machine) bits.push(machineFlag(c.machine)+c.machine); if(c.type) bits.push(c.type); if(c.mtime) bits.push(c.mtime);
+  el("div","meta",b,bits.filter(Boolean).join(" · "));
+  if(st==="doing"){ const bar=el("div","bar",b); const i=el("i","",bar); i.style.width="60%"; i.style.animation="screen 1.6s steps(2) infinite"; }
+  r.addEventListener("click",ev=>{ ev.stopPropagation(); openPanel("card:"+c.file); });
+  return r;
+}
+function cardRow(box,c,st){
+  const r = el("div","row",box); r.style.cursor="pointer";
+  const k = el("span","k",r);
+  el("span","pill "+st,k,STATE_NAME[st]||st);
+  k.appendChild(document.createTextNode(stem(c)+"　"+(c.title||"")));
+  const bits=[];
+  if(c.machine) bits.push(machineFlag(c.machine)+c.machine);
+  if(c.mtime) bits.push(c.mtime);
+  el("span","v",r,bits.join("・"));
+  r.addEventListener("click",ev=>{ ev.stopPropagation(); openPanel("card:"+c.file); });
+  return r;
+}
+function liveMark(n){ const l=(n&&n.live)||{}; return l.waiting?"　🔴 等你":(l.live?"　🟡 活動中":""); }
+function sessionSection(P, pid){
+  const S=DATA.sessions||{};
+  if(!S.available){ el("p","dimtxt",P,"還沒有事件檔——第一次工具呼叫之後就會出現（allow_hook 順手記）。"); return; }
+  const list=(S.sessions||[]).filter(s=>!pid || s.project===pid);
+  if(!list.length) el("p","dimtxt",P, pid?"這個專案目前沒有 session":"目前沒有 session 在動");
+  list.forEach(s=>{
+    const st={live:"doing",waiting:"wait",idle:"idle"}[s.state]||"idle";
+    const r=el("div","task",P);
+    el("span","badge "+st,r,({live:"活動中",waiting:"等你",idle:"閒置"}[s.state]||s.state));
+    const b=el("div","body",r);
+    const n=s.project?nodeById(s.project):null;
+    el("div","title",b,(n?n.label:"（未歸戶）")+"　"+s.why+(s.msg?"："+s.msg:""));
+    el("div","meta",b,`${s.last} · ${s.where} · ${s.sid}`);
+    if(n){ r.addEventListener("click",ev=>{ ev.stopPropagation(); openPanel("proj:"+n.id); }); }
+  });
+  if(!pid){
+    const hs=S.hooks_seen||{}; const miss=["Notification","Stop"].filter(h=>!hs[h]);
+    el("p","dimtxt",P,`活動中＝最近 ${S.live_min||10} 分鐘有工具呼叫；超過 ${S.show_min||120} 分鐘沒動就不列。`+
+      `已觀測到的掛鉤：PreToolUse ${hs.PreToolUse?"✅":"❌"}・Notification ${hs.Notification?"✅":"❌"}・Stop ${hs.Stop?"✅":"❌"}`+
+      (miss.length?`（${miss.join("／")} 沒掛＝看不到「等你按允許／回合結束」這兩種狀態；貼法見 docs/一鍵全允_安裝說明.md 第七節）`:""));
+  }
+}
+function deptSection(P, pairs){
+  el("h3","",P,"🏢 部門分區（顏色＝工作狀態；點部門看專案）");
+  DEPTS.forEach(d=>{
+    const r=el("div","row",P); r.style.cursor="pointer";
+    const k=el("span","k",r);
+    el("span","",k,(d.reserved?"🚧 ":"")+d.name+"　");
+    const mine=(pairs||[]).filter(([c])=>{ const pid=findProjectOfCard(c);
+      return pid && d.projects.indexOf(pid)>=0; });
+    if(mine.length){
+      const cnt={};
+      mine.forEach(([c,s])=>cnt[s]=(cnt[s]||0)+1);
+      Object.keys(cnt).forEach(s=>el("span","pill "+s,k,String(cnt[s])));
+      el("span","v",r,`本院相關卡 ${mine.length} 張`);
+    } else if(d.reserved){
+      el("span","v",r,"預留");
+    } else {
+      const lights=d.projects.map(pid=>((nodeById(pid)||{}).portfolio||{}).light||"⚪").join(" ");
+      el("span","v",r,lights||"—");
+    }
+    r.addEventListener("click",ev=>{ ev.stopPropagation(); openPanel("dept:"+d.id); });
+  });
+  const un=(pairs||[]).filter(([c])=>!findProjectOfCard(c));
+  if(un.length) el("p","dimtxt",P,`（另有 ${un.length} 張卡屬制度／總部層，不歸任何部門）`);
+}
+function chip(box, label, n, cls){ const s=el("span",cls||"",box,label); el("b","",s,String(n)); return s; }
+
+const INBOX_SEV = {stop:"🔴 系統停了", decide:"🟠 要你決定／動手", info:"🟡 提醒"};
+function inboxData(){ const ib=DATA.inbox||{}; return {items:ib.items||[], counts:ib.counts||{}, total:ib.total||0}; }
+function inboxItem(box, it, full){
+  const d=el("div","inbox-item "+(it.sev||"info"),box);
+  el("div","t",d,it.title||"");
+  if(full && it.how) el("div","h",d,it.how);
+  if(full && it.source) el("div","s",d,"出處："+it.source);
+  if(!full){ d.style.cursor="pointer"; d.addEventListener("click",()=>openPanel("inbox")); }
+  return d;
+}
+function renderPanel(){
+  const P = $("#panel"); P.innerHTML="";
+  if(panelState.kind !== "hq"){
+    const bar=el("div","backbar",P);
+    const b1=el("button","mini",bar,"⬅ 上一頁"); b1.addEventListener("click",panelBack);
+    const b2=el("button","mini",bar,"🏛️ 總院"); b2.addEventListener("click",()=>openPanel("hq"));
+    el("span","crumb",bar, panelHist.slice(-2).concat([panelState.kind]).map(PANEL_NAME).join(" › "));
+  }
+  const q = DATA.queue||{}; const st=q.states||{};
+  const running=st.running||[], review=st.review||[], backlog=st.backlog||[],
+        ready=cardsReady(), done=st.done||[];
+  const doneToday = done.filter(c=>c.mtime===todayStr());
+  const kind = panelState.kind;
+  const sc=((DATA.sessions||{}).counts)||{};
+
+  if(kind==="inbox"){
+    const ib=inboxData();
+    el("div","ptitle",P,"🔔 要你處理（"+ib.total+"）");
+    el("p","dimtxt",P,"所有要你本人處理或裁決的事都在這裡：系統自動偵測到的，加上 AI 寫進 hq/inbox.md 的。處理完叫 AI 收掉，或照每條的「怎麼處理」做。");
+    if(!ib.total){ el("p","ok",P,"✅ 目前沒有要你處理的事"); return; }
+    ["stop","decide","info"].forEach(sev=>{
+      const list=ib.items.filter(i=>i.sev===sev); if(!list.length) return;
+      el("h3","",P,INBOX_SEV[sev]+"（"+list.length+"）");
+      list.forEach(it=>inboxItem(P,it,true));
+    });
+    return;
+  }
+  if(kind==="hq"){
+    el("div","ptitle",P,"TASK STATUS · 總院");
+    { const ib=inboxData();
+      el("h3","",P,"🔔 要你處理（"+ib.total+"）");
+      if(!ib.total) el("p","ok",P,"✅ 目前沒有要你處理的事");
+      else { ib.items.slice(0,5).forEach(it=>inboxItem(P,it,false));
+        if(ib.total>5){ const m=el("p","dimtxt",P,"⋯ 還有 "+(ib.total-5)+" 件，點這裡看全部"); m.style.cursor="pointer"; m.addEventListener("click",()=>openPanel("inbox")); } } }
+    if(q.halt){ el("p","warn",P,"⛔ HALT 旗標存在——佇列已停，處理完記得解除"); }
+    const ch=el("div","chips",P);
+    chip(ch,"進行中",running.length, running.length?"on-g":"");
+    chip(ch,"等你",backlog.length+review.length+(sc.waiting||0), (backlog.length+review.length+(sc.waiting||0))?"on-y":"");
+    chip(ch,"待辦",ready.length,"");
+    chip(ch,"待驗",review.length, review.length?"on-o":"");
+    chip(ch,"完成",done.length,"");
+    chip(ch,"Session",(sc.live||0)+(sc.waiting||0)+(sc.idle||0), sc.waiting?"on-r":(sc.live?"on-y":""));
+    /* 任務流：跑中 → 等判決 → 等核可 → 已核可 → 今日完成 → 其餘完成（最近 6 張） */
+    running.forEach(c=>taskRow(P,c,"doing","執行院"));
+    review.forEach(c=>taskRow(P,c,"review","驗證院"));
+    backlog.forEach(c=>taskRow(P,c,"wait","規劃院"));
+    ready.forEach(c=>taskRow(P,c,"todo","執行院"));
+    doneToday.forEach(c=>taskRow(P,c,"done","今日"));
+    done.filter(c=>doneToday.indexOf(c)<0).slice(0,6).forEach(c=>taskRow(P,c,"done","歸檔"));
+    if(!(running.length+review.length+backlog.length+ready.length+done.length)) el("p","dimtxt",P,"佇列是空的");
+    el("h3","",P,"🔔 Session 動態（即時）");
+    sessionSection(P);
+    el("h3","",P,"🎯 當期唯一重點");
+    (DATA.focus||[]).forEach(f=>{
+      const i=f.indexOf("："), head=i>0?f.slice(0,i+1):"", body=i>0?f.slice(i+1):f;
+      if(head) el("p","focus-h",P,head);
+      body.split("＋").map(x=>x.trim()).filter(Boolean).forEach(x=>el("p","focus-b",P,"・"+x));
+    });
+    el("h3","",P,"⏳ 倒數");
+    (DATA.deadlines||[]).forEach(d=>{
+      const left = Math.ceil((new Date(d.date)-new Date())/86400000);
+      const r=el("div","row",P); el("span","k",r,d.label);
+      el("span","v",r,`${d.date}（剩 ${left} 天）`);
+    });
+    el("h3","",P,"🔓 一鍵全允（暫時免問）");
+    allowSection(P);
+    el("h3","",P,"🔐 權限規則（唯讀）");
+    const pm=DATA.permissions||{};
+    if(pm.available){
+      el("p","dimtxt",P,"這是 ~/.claude/settings.json 目前的設定：allow＝AI 用這些工具時不會跳出來問你；deny＝直接擋掉。這裡只顯示，改不了。");
+      [["✅ 免問直接放行（allow）", pm.allow||[], pm.allow_total],
+       ["⛔ 一律擋掉（deny）",      pm.deny||[],  pm.deny_total]].forEach(([label,list,total])=>{
+        const d=el("details","statbox"+(list.length?"":" empty"),P);
+        const sm=el("summary","",d); el("span","k",sm,label);
+        el("span","v",sm,String(total));
+        if(!list.length) el("p","dimtxt",d,"（無）");
+        else list.forEach(a=>el("p","dimtxt",d,"· "+a));
+        if(total>list.length) el("p","dimtxt",d,`（只列出前 ${list.length} 條）`);
+      });
+    } else el("p","dimtxt",P,"讀不到 ~/.claude/settings.json，所以這區空著");
+    el("h3","",P,"🏢 總部設施");
+    HQ_RESIDENTS.forEach(id=>{ const n=nodeById(id); if(!n) return;
+      const r=el("div","row",P); r.style.cursor="pointer";
+      el("span","k",r,(n.portfolio&&n.portfolio.light?n.portfolio.light+" ":"")+n.label+liveMark(n));
+      el("span","v",r,n.repo||"設施");
+      r.addEventListener("click",()=>openPanel("proj:"+id)); });
+    el("h3","",P,"🏛️ 六院");
+    COURTS.forEach(c=>{ const r=el("div","row",P); r.style.cursor="pointer";
+      el("span","k",r,c.name); el("span","v",r,COURT_DESC[c.id]);
+      r.addEventListener("click",()=>openPanel(c.id)); });
+  }
+  else if(kind==="plan"){
+    h2(P,"📐","規劃院"); el("p","dimtxt",P,COURT_DESC.plan);
+    deptSection(P, backlog.concat(ready).map(c=>[c,"todo"]));
+    el("h3","",P,"📦 工作包（點開看卡）");
+    const pkgs = groupPkgs(backlog.concat(ready.map(c=>Object.assign({_r:1},c))));
+    const keys = Object.keys(pkgs).sort();
+    if(!keys.length) el("p","dimtxt",P,"目前沒有規劃中的包");
+    keys.forEach(k2=>{
+      const cards=pkgs[k2];
+      const d=el("details","pkg",P); const s=el("summary","",d);
+      s.textContent=`📦 ${k2}（${cards.length} 張）`;
+      cards.forEach(c=>cardRow(d,c,c._r?"todo":"wait"));
+    });
+    el("h3","",P,"✅ 目標書核可");
+    const tg=DATA.targets||{};
+    el("p","",P,`${tg.approved||0}/${tg.total||0} 已核可`+(tg.authority?"":"（⚠️ 判定器未載入）"));
+    const ab=((DATA.books||{}).kinds||{})["分析"]||{recent:[]};
+    el("h3","",P,"📅 週檢");
+    const wk=(ab.recent||[]).filter(r=>/週檢/.test(r.file));
+    if(!wk.length) el("p","dimtxt",P,"還沒有週檢書");
+    wk.forEach(r=>{ const w=el("div","row",P); el("span","k",w,r.file); el("span","v",w,r.mtime||""); });
+  }
+  else if(kind==="exec"){
+    h2(P,"🔧","執行院"); el("p","dimtxt",P,COURT_DESC.exec);
+    if(q.halt) el("p","warn",P,"⛔ HALT——本院停工中");
+    deptSection(P, running.map(c=>[c,"doing"]).concat(ready.map(c=>[c,"todo"]), doneToday.map(c=>[c,"done"])));
+    el("h3","",P,"🟢 正在執行");
+    if(!running.length) el("p","dimtxt",P,"現在沒有卡在跑");
+    running.forEach(c=>taskRow(P,c,"doing","執行院"));
+    el("h3","",P,"⬜ 待辦（已核可等開工）");
+    if(!ready.length) el("p","dimtxt",P,"無");
+    ready.forEach(c=>taskRow(P,c,"todo","執行院"));
+    el("h3","",P,"✅ 今日完成");
+    if(!doneToday.length) el("p","dimtxt",P,"今天還沒有完成的卡");
+    doneToday.forEach(c=>taskRow(P,c,"done","今日"));
+    el("h3","",P,"⚠️ 未完成原因／問題");
+    const stale = running.filter(c=>c.mtime && daysAgo(c.mtime)>1);
+    if(q.halt) el("p","warn",P,"・HALT 旗標（人為停機）");
+    stale.forEach(c=>el("p","warn",P,`・${c.file} 在 running 超過 1 天沒動（claim=${c.claim||"?"}）——執行者可能中斷`));
+    if(!q.halt && !stale.length) el("p","ok",P,"沒有累積的問題");
+    el("h3","",P,"🤖 Runner");
+    el("p","dimtxt",P,"claude-harness tools/queue_runner.py，launchd com.claudeharness.queue-runner：登入＋每日 09:20／14:20／19:20。有沒有真的跑，看 running／done 卡的時間戳（本頁不探測 launchd）。");
+  }
+  else if(kind==="verify"){
+    h2(P,"⚖️","驗證院"); el("p","dimtxt",P,COURT_DESC.verify);
+    deptSection(P, review.map(c=>[c,"review"]));
+    el("h3","",P,"🟠 待驗（備妥交回，等你判決）");
+    if(!review.length) el("p","dimtxt",P,"法庭清空");
+    review.forEach(c=>taskRow(P,c,"review","驗證院"));
+    el("h3","",P,"⏱️ 各階段時間（卡片最後動作日）");
+    running.concat(review).forEach(c=>{
+      const r=el("div","row",P); el("span","k",r,stem(c));
+      el("span","v",r,(c.mtime||"?")+`（${daysAgo(c.mtime)} 天前）`);
+    });
+    const gov=DATA.governance||{};
+    el("h3","",P,"🧑‍⚖️ Codex 審查（gate 輪次）");
+    el("p","",P,`APPROVE ${gov.approve_rounds||0}／${gov.total_reviews||0} 輪（${Math.round((gov.approve_rate||0)*100)}%）`);
+    if(gov.note) el("p","dimtxt",P,gov.note);
+    const gd=(gov.guard||{});
+    el("h3","",P,"🛡️ Guard 守衛（近 "+(gd.days||30)+" 天）");
+    if(gd.available){ const bd=gd.by_decision||{}; el("p","",P,`擋下 ${bd.deny||0}・要求核可 ${bd.ask||0}`);
+      Object.entries(gd.by_rule||{}).sort((a,b)=>b[1]-a[1]).slice(0,8).forEach(([k,v])=>{ const r=el("div","row",P); el("span","k",r,k); el("span","v",r,String(v)); }); }
+    else el("p","dimtxt",P,"讀不到 guard log");
+    const vb=((DATA.books||{}).kinds||{})["驗證審察"]||{};
+    el("h3","",P,"📖 驗證審察書");
+    el("p","",P,`共 ${vb.count||0} 本`);
+    (vb.recent||[]).forEach(r=>{ const w=el("div","row",P); el("span","k",w,r.file); el("span","v",w,r.mtime||""); });
+  }
+  else if(kind==="health"){
+    h2(P,"🩺","健檢院"); el("p","dimtxt",P,COURT_DESC.health);
+    deptSection(P, []);
+    const hk=((DATA.books||{}).kinds||{})["健檢"]||{count:0,recent:[]};
+    const recent=hk.recent.filter(r=>r.mtime&&daysAgo(r.mtime)<=2);
+    el("h3","",P,"🚦 健檢後狀況");
+    if(recent.length){ el("p","warn",P,`🔴 近 2 天有 ${recent.length} 本異常書——需要處置`);
+      recent.forEach(r=>{ const w=el("div","row",P); el("span","k",w,r.file); el("span","v",w,r.mtime); });
+    } else el("p","ok",P,"🟢 沒問題（每日健檢零產出＝正常）");
+    const tg=DATA.targets||{}; const pend=(tg.total||0)-(tg.approved||0);
+    if(pend>0) el("p","",P,`🟡 已交規劃但尚未完成：目標書 ${pend} 份 pending`);
+    el("h3","",P,"📖 歷史健檢書");
+    el("p","",P,`共 ${hk.count} 本`);
+    (hk.recent||[]).forEach(r=>{ const w=el("div","row",P); el("span","k",w,r.file); el("span","v",w,r.mtime||""); });
+  }
+  else if(kind==="ana"){
+    h2(P,"🔬","分析院"); el("p","dimtxt",P,COURT_DESC.ana);
+    deptSection(P, []);
+    const ab=((DATA.books||{}).kinds||{})["分析"]||{count:0,recent:[]};
+    el("h3","",P,"📖 分析書／週檢");
+    if(!ab.recent.length) el("p","dimtxt",P,"還沒有分析書");
+    (ab.recent||[]).forEach(r=>{ const w=el("div","row",P); el("span","k",w,r.file); el("span","v",w,r.mtime||""); });
+    const it=(DATA.books||{}).iteration_log;
+    el("h3","",P,"🧪 教訓蒸餾（迭代紀錄）");
+    if(it){ el("p","",P,`共 ${it.entries} 條`); if(it.last) el("p","dimtxt",P,"最新："+it.last); }
+    else el("p","dimtxt",P,"無資料");
+    el("h3","",P,"🤖 AI 活動（近 7 天，proxy）");
+    (DATA.nodes||[]).filter(n=>n.repo).forEach(n=>{
+      const a=(n.ai_activity||{})["7"]||{msgs:0};
+      if(!a.msgs) return;
+      const r=el("div","row",P); el("span","k",r,n.label);
+      el("span","v",r,`${a.msgs} 則訊息・${a.sessions||0} 場`);
+    });
+  }
+  else if(kind==="store"){
+    h2(P,"📦","倉管院"); el("p","dimtxt",P,COURT_DESC.store);
+    deptSection(P, []);
+    el("h3","",P,"🧊 凍結中的資源（自動＝總表標凍結就進倉）");
+    const frozen=(DATA.nodes||[]).filter(n=>n.repo&&isFrozen(n));
+    if(!frozen.length) el("p","dimtxt",P,"倉庫是空的");
+    frozen.forEach(n=>{ const r=el("div","row",P); r.style.cursor="pointer";
+      el("span","k",r,"📦 "+n.label+liveMark(n));
+      el("span","v",r,(n.portfolio||{}).light||"");
+      r.addEventListener("click",()=>openPanel("proj:"+n.id)); });
+    el("h3","",P,"🗃️ 完工歸檔");
+    el("p","",P,`done 卡共 ${(q.counts||{}).done||done.length} 張`);
+    (done||[]).slice(0,8).forEach(c=>taskRow(P,c,"done","歸檔"));
+  }
+  else if(kind.indexOf("card:")===0){
+    const hit=findCard(kind.slice(5));
+    if(!hit){ el("p","",P,"找不到這張卡（可能剛換狀態，等下一次重掃）"); return; }
+    const [c,stt,where]=hit;
+    el("div","ptitle",P,stem(c));
+    el("span","badge "+stt,P,STATE_NAME[stt]||stt);
+    el("p","",P,c.title||"");
+    [["所在院",where],["核可",c.approval],["機器",machineFlag(c.machine)+(c.machine||"")],["類型",c.type],
+     ["自主度",c.autonomy],["預算",c.budget],["claim",c.claim],["最後動作",c.mtime]].forEach(([k,v])=>{
+      if(!v) return; const r=el("div","row",P); el("span","k",r,k); el("span","v",r,String(v)); });
+    const pid=findProjectOfCard(c);
+    if(pid){ const n=nodeById(pid); const r=el("div","row",P); r.style.cursor="pointer";
+      el("span","k",r,"專案　"+(n?n.label:pid)); el("span","v",r,"點開 →");
+      r.addEventListener("click",()=>openPanel("proj:"+pid)); }
+    el("p","dimtxt",P,"卡片本體在 hq/queue/ 各狀態資料夾；核可請在終端機用 queue_gate.py approve（本頁唯讀）。");
+  }
+  else if(kind.indexOf("dept:")===0){
+    const d=DEPTS.find(x=>"dept:"+x.id===kind);
+    el("h2","",P,"🏢 "+d.name);
+    if(d.reserved){ el("p","dimtxt",P,"預留給未來的部門。"); }
+    el("h3","",P,"所屬專案（顏色＝燈號）");
+    d.projects.forEach(pid=>{ const n=nodeById(pid); if(!n) return;
+      const r=el("div","row",P); r.style.cursor="pointer";
+      el("span","k",r,((n.portfolio||{}).light||"⚪")+" "+n.label+(isFrozen(n)?"（📦 已入倉）":"")+liveMark(n));
+      el("span","v",r,(n.portfolio||{}).status||"");
+      r.addEventListener("click",()=>openPanel("proj:"+n.id)); });
+  }
+  else if(kind.indexOf("proj:")===0){
+    const n=nodeById(kind.slice(5)); if(!n){ el("p","",P,"找不到專案"); return; }
+    el("h2","",P,((n.portfolio||{}).light||"")+" "+n.label);
+    el("p","dimtxt",P,n.id+(n.desc?"・"+n.desc:""));
+    el("h3","",P,"🤖 Session（即時）");
+    sessionSection(P, n.id);
+    const pf=n.portfolio||{};
+    if(pf.status){ el("h3","",P,"現況"); el("p","",P,pf.status); }
+    if(pf.next){ el("h3","",P,"下一步"); el("p","",P,pf.next); }
+    el("h3","",P,"🎴 相關任務卡");
+    const rel=[].concat(running.map(c=>[c,"doing","執行院"]),ready.map(c=>[c,"todo","執行院"]),
+      backlog.map(c=>[c,"wait","規劃院"]),review.map(c=>[c,"review","驗證院"]),done.slice(0,5).map(c=>[c,"done","歸檔"]))
+      .filter(([c])=>findProjectOfCard(c)===n.id);
+    if(!rel.length) el("p","dimtxt",P,"佇列裡沒有這個專案的卡");
+    rel.forEach(([c,s,w])=>taskRow(P,c,s,w));
+    const g=n.git||{};
+    el("h3","",P,"📁 檔案（● ＝有未收尾的修改）");
+    const fl=el("div","filelist",P);
+    const files=n.files||{changed:[],tree:[]};
+    (files.changed||[]).forEach(c=>{ el("div","mod",fl,`● ${c.p}（${c.s}）`); });
+    (files.tree||[]).forEach(t2=>{
+      el("div","",fl,t2.n);
+      (t2.k||[]).forEach(k2=>el("div","sub",fl,"　└ "+k2));
+    });
+    if(files.truncated) el("p","dimtxt",P,"（清單有截斷，只顯示前段）");
+    if(g.head){ el("h3","",P,"git"); el("p","dimtxt",P,
+      `HEAD ${g.head.sha}・${g.head.date}・${g.head.msg||""}`+
+      (g.dirty?`・未commit ${g.dirty} 檔`:"・乾淨")+
+      (g.ahead?`・領先 ${g.ahead}`:"")+(g.behind?`・落後 ${g.behind}`:"")); }
+    el("h3","",P,"📄 關鍵文件");
+    (n.docs||[]).forEach(dd=>{ const r=el("div","row",P);
+      el("span","k",r,dd.path); el("span","v",r,dd.mtime); });
+  }
+}
+
+/* ================= header 與更新 ================= */
+function renderHeader(){
+  $("#machine").textContent = thisFlag()+" "+DATA.machine;
+  $("#metachip").textContent = "掃描 "+(DATA.generated_at||"");
+  const sc=((DATA.sessions||{}).counts)||{}, ch=$("#sesschip");
+  if(sc.waiting){ ch.style.display=""; ch.className="chip wait"; ch.textContent=`🔴 ${sc.waiting} 個 session 在等你`; }
+  else if(sc.live){ ch.style.display=""; ch.className="chip busy"; ch.textContent=`🟡 ${sc.live} 個 session 活動中`; }
+  else ch.style.display="none";
+  const ib=inboxData(), ic=$("#inboxchip");
+  if(ib.total){ ic.style.display=""; ic.className="chip inbox"+((ib.counts.stop||0)?" stop":"");
+    ic.textContent=`🔔 ${ib.total} 件要你處理`+((ib.counts.stop||0)?`（${ib.counts.stop} 件系統停了）`:"");
+    ic.onclick=()=>openPanel("inbox"); }
+  else ic.style.display="none";
+  const R=$("#repos"); R.innerHTML="";
+  (DATA.nodes||[]).filter(n=>n.repo).forEach(n=>{
+    const g=(DATA.groups||{})[n.group]||{}; const s=el("span","",R,n.id.replace(/[^a-z0-9]/gi,"").slice(0,2).toUpperCase());
+    s.style.background=g.color||"#8b95ad"; s.title=n.label+"　"+((n.portfolio||{}).light||"");
+    const l=n.live||{}; if(l.waiting) s.className="wait"; else if(l.live) s.className="live";
+    s.addEventListener("click",()=>openPanel("proj:"+n.id));
+  });
+}
+function tick(){ const d=new Date(),p=n=>String(n).padStart(2,"0");
+  $("#clock").textContent=`${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`; }
+const isHttp = location.protocol.indexOf("http")===0;
+function refreshLoop(){
+  if(!isHttp){ $("#livechip").textContent="📷 快照模式"; return; }
+  $("#livechip").textContent="● LIVE"; $("#livechip").style.color="var(--green)";
+  setInterval(async ()=>{
+    try{
+      const r = await fetch("data.json?t="+Date.now(), {cache:"no-store"});
+      if(!r.ok) return;
+      DATA = await r.json();
+      renderHeader(); buildScene(false); renderPanel();
+    }catch(e){ $("#livechip").textContent="🔌 連線中斷"; $("#livechip").style.color="var(--red)"; }
+  }, 60000);
+}
+
+renderHeader();
+buildScene(true);
+openPanel("hq");
+refreshLoop();
+tick(); setInterval(tick,1000);
+</script>
+</body>
+</html>

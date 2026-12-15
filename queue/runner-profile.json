@@ -1,0 +1,80 @@
+{
+  "_comment": [
+    "A2-002／A11-001 runner 權限 profile v2（沙盒模式）。A3 runner 以 `claude -p --settings queue/runner-profile.json` 載入；有 `hooks` 鍵＝沙盒模式。",
+    "設計（用戶 2026-09-08 裁決 A＋「在副本裏工具就給足」）：沙盒內工具給滿、邊界由 OS 強制——",
+    "  ① Write/Edit allow 只有 `**`（＝cwd 相對；cwd 由 runner 固定為 <workspace>/.runner-worktrees/<卡>/<project> 副本）。",
+    "  ② Bash **零 allow**：每條 Bash 的放行只來自下面 hooks 的 runner_sandbox_hook.py（釘選信任根）；hook 缺席／逾時／崩潰 ⇒ 沒有 allow ⇒ headless 拒。",
+    "  ③ 整個 CLI 行程由 runner 以 macOS Seatbelt 包住：寫只到副本＋卡 tmp、無直接網路（只到本機白名單代理）、讀白名單。字面 deny 是第二道（提早報錯），Seatbelt 是牆。",
+    "  ④ 工具層 deny：WebFetch／WebSearch／Task／Agent／Skill（argv 另帶 --disallowedTools 與 --strict-mcp-config）。",
+    "⚠️ 必須搭配 default permission mode（A0 硬條件①）。⚠️ 本檔是 runner 信任根：改了要人重釘（queue_runner.py pin）。",
+    "⚠️ 本檔不動全域 ~/.claude/settings.json（那是 🔴）。permissions 只准 allow／deny 兩鍵（additionalDirectories 會被 runner 拒跑）。",
+    "  ⑤ Write/Edit deny 必須覆蓋 runner 的保護清單（PROTECTED_RELS＋targets/dashboard/weekly）——由 queue_runner.py 的 protected_write_deny() 派生、assert_safe_settings 逐條要求，缺一條 runner 拒跑（A2-002，2026-09-16；A10 紅隊 high）。"
+  ],
+  "permissions": {
+    "allow": [
+      "Write(**)",
+      "Edit(**)"
+    ],
+    "deny": [
+      "Bash(git push:*)",
+      "Bash(ssh:*)",
+      "Bash(scp:*)",
+      "Bash(rsync:*)",
+      "Bash(rm:*)",
+      "Bash(curl:*)",
+      "Bash(wget:*)",
+      "Bash(clasp:*)",
+      "Bash(gh:*)",
+      "Read(**/.env)",
+      "Read(**/.env.*)",
+      "Read(**/*.pem)",
+      "Read(**/*.key)",
+      "Read(**/secrets/**)",
+      "Read(~/.ssh/**)",
+      "Read(~/.aws/**)",
+      "Write(**/queue/.approvals/**)",
+      "Edit(**/queue/.approvals/**)",
+      "Write(**/queue/ready/**)",
+      "Edit(**/queue/ready/**)",
+      "Write(**/queue/frozen-manifest.tsv)",
+      "Edit(**/queue/frozen-manifest.tsv)",
+      "Write(**/queue/frozen.py)",
+      "Edit(**/queue/frozen.py)",
+      "Write(**/queue/queue_gate.py)",
+      "Edit(**/queue/queue_gate.py)",
+      "Write(**/queue/runner-profile.json)",
+      "Edit(**/queue/runner-profile.json)",
+      "Write(**/queue/build_manifest.py)",
+      "Edit(**/queue/build_manifest.py)",
+      "Write(**/queue/receipts.jsonl)",
+      "Edit(**/queue/receipts.jsonl)",
+      "Write(**/targets/**)",
+      "Edit(**/targets/**)",
+      "Write(**/dashboard/**)",
+      "Edit(**/dashboard/**)",
+      "Write(**/weekly/**)",
+      "Edit(**/weekly/**)",
+      "Write(~/.claude/**)",
+      "Edit(~/.claude/**)",
+      "WebFetch",
+      "WebSearch",
+      "Task",
+      "Agent",
+      "Skill"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$HQ_RUNNER_HQ_DIR/queue/runner_sandbox_hook.py\"",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,85 @@
+{
+  "_doc": "HQ 群島（dashboard v5）的島設定。規格＝docs/UI改版規格_HQ群島_2026-12-01.md。order＝外圈環的順序＝工作流方向（規劃→執行→驗證→健檢→分析→回規劃）。keyword_priority＝subagent 依描述歸島時的比對順序。",
+  "center": "hq",
+  "order": ["plan", "exec", "verify", "health", "analysis"],
+  "keyword_priority": ["verify", "health", "analysis", "plan", "exec"],
+  "islands": {
+    "hq": {
+      "no": "00",
+      "name": "HQ 總部",
+      "short": "總部",
+      "tag": "總部",
+      "color": "#E8743B",
+      "building": "tower",
+      "mission": "收件匣（要你處理的事）、十個專案的燈號、制度（guard／red-lines），以及你本人在 hq 的互動 session。",
+      "keywords": []
+    },
+    "plan": {
+      "no": "01",
+      "name": "規劃院",
+      "short": "規劃",
+      "tag": "規劃",
+      "color": "#4C8DF6",
+      "building": "drafting",
+      "mission": "目標書（targets）與任務卡：由健檢書／分析書／檢討書催生新卡，只進 backlog；升 ready 永遠要你核可。",
+      "keywords": ["規劃", "計畫", "plan", "planning", "design", "設計", "roadmap", "路線圖", "藍圖", "架構", "architect", "開卡", "拆解"]
+    },
+    "exec": {
+      "no": "02",
+      "name": "執行院",
+      "short": "執行",
+      "tag": "執行",
+      "color": "#F2A93B",
+      "building": "workshop",
+      "mission": "消化已核可的卡（queue runner），以及各專案資料夾裡正在施工的 session。",
+      "keywords": ["實作", "施工", "implement", "build", "builder", "fix", "修", "寫", "建置", "port", "migrate", "遷移", "refactor", "重構", "安裝", "install", "deploy"]
+    },
+    "verify": {
+      "no": "03",
+      "name": "驗證院",
+      "short": "驗證",
+      "tag": "驗證",
+      "color": "#43A86B",
+      "building": "court",
+      "mission": "照卡上寫死的「## 驗證」獨立驗收；審查（Codex／Claude gate）；寫「為何第一次沒發現」的審察書。",
+      "keywords": ["驗證", "驗收", "審查", "審察", "review", "reviewer", "verify", "verifier", "audit", "refute", "反駁", "test", "測試", "qa", "check diff", "gate"]
+    },
+    "health": {
+      "no": "04",
+      "name": "健檢院",
+      "short": "健檢",
+      "tag": "健檢",
+      "color": "#E2557A",
+      "building": "clinic",
+      "mission": "每日健檢（stale 卡、review 滯留、期限、停擺）＋健檢長巡各專案漂移；查到的事交辦給規劃院（開卡）或分析院（判斷），只有要你拍板的才進收件匣。正常＝零產出。",
+      "keywords": ["健檢", "health", "healthcheck", "doctor", "巡檢", "漂移", "drift", "monitor", "監看", "stale"]
+    },
+    "analysis": {
+      "no": "05",
+      "name": "分析院",
+      "short": "分析",
+      "tag": "分析",
+      "color": "#8E6FE8",
+      "building": "observatory",
+      "mission": "週檢差距分析（目標 vs 現況）與分析書：這專案的 logic 通嗎、哪裡有漏洞、方向建議。",
+      "keywords": ["分析", "analysis", "analyze", "analyse", "research", "調查", "研究", "複盤", "週檢", "explore", "survey", "盤點", "scout", "偵察"]
+    }
+  },
+  "flow_labels": {
+    "plan>exec": "核可的卡",
+    "exec>verify": "交驗",
+    "verify>health": "過驗上線",
+    "health>analysis": "異常→分析",
+    "analysis>plan": "建議→開卡"
+  },
+  "workers": [
+    {"island": "hq", "id": "HQ-dashboard", "name": "儀表板常駐", "kind": "task-scheduler", "schedule": "登入即起、掛掉重啟"},
+    {"island": "health", "id": "HQ-daily-healthcheck", "name": "每日健檢", "kind": "task-scheduler", "schedule": "每日 09:30"},
+    {"island": "health", "id": "hq-health-lead", "name": "健檢長巡檢", "kind": "claude-app", "schedule": "每日 09:45"},
+    {"island": "plan", "id": "hq-planner", "name": "規劃官", "kind": "claude-app", "schedule": "每日 10:15"},
+    {"island": "verify", "id": "hq-verifier", "name": "驗證官", "kind": "claude-app", "schedule": "每日 14:30"},
+    {"island": "analysis", "id": "HQ-weekly-check", "name": "週檢週報", "kind": "task-scheduler", "schedule": "週日 10:00"},
+    {"island": "analysis", "id": "hq-analyst", "name": "分析官", "kind": "claude-app", "schedule": "週日 10:40"},
+    {"island": "exec", "id": "queue-runner-windows", "name": "Windows 執行器（A7-001）", "kind": "planned", "schedule": "未上線"}
+  ]
+}

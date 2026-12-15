@@ -1,0 +1,19 @@
+.env
+.env.*
+__pycache__/
+.venv/
+.DS_Store
+data/
+logs/
+# 掃描產物：由 dashboard/scan.py 依「本機」實際的 repo 與 session 產生，含本機私人資訊，永不進 git
+dashboard/data.json
+dashboard/hq.html
+dashboard/hq-graph.html
+dashboard/hq-office.html
+dashboard/*.tmp
+# 佇列的本機核可帳本、稽核紀錄與開關：刻意不進 git（remote 推進來的卡一律不可直接消費）
+queue/.approvals/
+queue/.audit/
+queue/HALT
+queue/NO-AUTO-APPROVE
+weekly/NO-PUBLISH

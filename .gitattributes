@@ -1,0 +1,7 @@
+dashboard/hq.command text eol=lf
+dashboard/*.py text eol=lf
+docs/迷你主機工具/*.cmd -text
+docs/迷你主機工具/*.ps1 -text
+docs/迷你主機工具/*.vbs -text
+queue/** text eol=lf
+targets/** text eol=lf

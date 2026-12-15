@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>HQ 群島</title>
+<!-- HQ 群島（dashboard v5，2026-12-01）。規格＝docs/UI改版規格_HQ群島_2026-12-01.md。
+     本檔只是殼＋樣式；3D 與互動在 islands/*.js（ES module）。資料：內嵌 EMBED（scan.py 產 hq.html 時替換）＋
+     每 60 秒 data.json、每 4 秒 api/live。所有來自資料的字串一律 textContent，不進 innerHTML。 -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Noto+Sans+TC:wght@400;500;700;900&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --paper:#FBF6EE; --card:#FFFDF9; --ink:#2A2521; --muted:#8B8178; --faint:#B9AFA4;
+  --line:#EEE4D6; --accent:#E8743B; --accent-soft:#FCE9DD; --shadow:0 10px 30px rgba(74,52,32,.14),0 2px 6px rgba(74,52,32,.08);
+  --green:#3FA56A; --yellow:#E8A93B; --red:#E0525E; --grey:#B5ADA4;
+  --r:18px; --display:"Bricolage Grotesque","Noto Sans TC",system-ui,sans-serif;
+  --body:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif; --mono:"JetBrains Mono",ui-monospace,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#BFE3E6;color:var(--ink);font-family:var(--body);-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;padding:0}
+#stage{position:fixed;inset:0}
+#stage canvas{display:block;width:100%;height:100%;outline:none}
+#labels{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:2}
+.tag{position:absolute;left:0;top:0;will-change:transform;white-space:nowrap;pointer-events:auto;cursor:pointer;
+  background:rgba(255,253,249,.94);border-radius:999px;padding:5px 11px 5px 6px;font-size:13px;font-weight:700;
+  box-shadow:0 3px 10px rgba(60,40,20,.16);display:flex;align-items:center;gap:7px;transition:opacity .2s}
+.tag .no{font-family:var(--mono);font-size:10px;color:#fff;border-radius:999px;padding:2px 6px;letter-spacing:.02em}
+.tag .cnt{font-family:var(--mono);font-size:11px;color:var(--muted);font-weight:500}
+.tag .dot{width:7px;height:7px;border-radius:50%}
+.tag.hq{font-size:14px;padding:7px 14px 7px 8px}
+.name{position:absolute;left:0;top:0;will-change:transform;white-space:nowrap;pointer-events:none;
+  background:rgba(42,37,33,.78);color:#fff;border-radius:7px;padding:2px 7px;font-size:11px;font-weight:500}
+.name.wait{background:rgba(232,116,59,.95)}
+.hidden{display:none!important}
+
+/* ── 左上：品牌＋工具列 ── */
+#top{position:fixed;left:18px;top:16px;z-index:5;display:flex;flex-direction:column;gap:10px;max-width:calc(100vw - 400px)}
+#brand{background:var(--card);border-radius:var(--r);box-shadow:var(--shadow);padding:12px 18px 12px 16px;display:flex;align-items:center;gap:14px;width:max-content}
+#brand .mark{font-family:var(--display);font-weight:800;font-size:30px;line-height:.86;color:var(--accent);letter-spacing:-.02em}
+#brand .mark small{display:block;font-size:13px;letter-spacing:.14em;color:var(--ink);font-weight:600;margin-top:4px}
+#brand .zh{border-left:1.5px solid var(--line);padding-left:14px}
+#brand .zh b{display:block;font-size:20px;font-weight:900;letter-spacing:.06em}
+#brand .zh span{font-size:12px;color:var(--muted)}
+.bar{display:flex;gap:10px;flex-wrap:wrap}
+.pill{background:var(--card);border-radius:999px;box-shadow:var(--shadow);padding:5px;display:flex;gap:2px}
+.pill button{border-radius:999px;padding:6px 11px;font-size:12px;color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:1px;min-width:46px}
+.pill button .i{font-size:16px;line-height:1.1}
+.pill button:hover{background:#F6EEE3;color:var(--ink)}
+.pill button.on{background:var(--ink);color:#fff}
+
+/* ── 右側：THE HQ INDEX ── */
+#index{position:fixed;right:0;top:0;bottom:0;width:360px;z-index:6;background:var(--paper);border-left:1px solid var(--line);
+  display:flex;flex-direction:column;box-shadow:-8px 0 30px rgba(74,52,32,.08)}
+#index .head{padding:22px 22px 14px}
+.kicker{font-family:var(--mono);font-size:10.5px;letter-spacing:.16em;color:var(--accent);text-transform:uppercase}
+#index h1{font-size:25px;font-weight:900;margin:8px 0 6px;letter-spacing:.02em}
+#index .sub{font-size:12.5px;color:var(--muted);line-height:1.6}
+#inboxBtn{margin:14px 0 0;width:100%;text-align:left;background:var(--accent-soft);border:1px solid #F7D3BE;border-radius:14px;padding:12px 14px;display:flex;align-items:center;gap:10px}
+#inboxBtn b{font-size:14px}
+#inboxBtn span{font-size:12px;color:var(--muted);display:block;margin-top:2px}
+#inboxBtn .arrow{margin-left:auto;color:var(--accent);font-size:18px}
+.tabs{display:flex;gap:8px;padding:0 22px 12px}
+.tabs button{flex:1;border-radius:12px;padding:10px 0;font-weight:700;font-size:13.5px;border:1px solid var(--line);background:var(--card)}
+.tabs button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+#indexBody{flex:1;overflow:auto;padding:0 12px 22px}
+.row{display:flex;align-items:center;gap:12px;padding:13px 10px;border-bottom:1px solid var(--line);border-radius:10px;cursor:pointer}
+.row:hover{background:#F5EDE2}
+.row.sel{background:#F2E6D8}
+.row .num{font-family:var(--display);font-style:italic;font-weight:600;font-size:22px;width:32px;color:var(--accent)}
+.row .nm{font-weight:700;font-size:15px}
+.row .hl{font-size:11.5px;color:var(--muted);margin-top:2px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.row .right{margin-left:auto;display:flex;align-items:center;gap:8px;flex-shrink:0}
+.light{width:9px;height:9px;border-radius:50%;display:inline-block;flex-shrink:0}
+.ppl{font-family:var(--mono);font-size:11px;background:#EFE6DA;border-radius:999px;padding:2px 7px;color:var(--ink)}
+.ppl.on{background:var(--ink);color:#fff}
+.person{display:flex;gap:10px;align-items:center;padding:10px;border-radius:10px;cursor:pointer;border-bottom:1px solid var(--line)}
+.person:hover{background:#F5EDE2}
+.avatar{width:30px;height:30px;border-radius:50%;flex-shrink:0;display:grid;place-items:center;color:#fff;font-size:14px;position:relative}
+.avatar.sub{width:24px;height:24px;font-size:12px}
+.person .t{min-width:0;flex:1}
+.person .t b{font-size:13px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.person .t span{font-size:11.5px;color:var(--muted);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st{font-size:10.5px;border-radius:999px;padding:2px 7px;flex-shrink:0;font-weight:700}
+.st.working{background:#E2F3E8;color:#2E8A55}.st.waiting{background:#FDE7DA;color:#C4561F}.st.idle{background:#EFEAE4;color:#8B8178}
+.empty{color:var(--muted);font-size:12.5px;padding:16px 10px;line-height:1.7}
+
+/* ── 左側詳情卡 ── */
+#card{position:fixed;left:18px;top:184px;bottom:64px;width:372px;z-index:7;background:var(--card);border-radius:22px;box-shadow:var(--shadow);
+  display:flex;flex-direction:column;overflow:hidden;transform-origin:left center;animation:pop .22s ease-out}
+@keyframes pop{from{opacity:0;transform:translateX(-12px) scale(.98)}to{opacity:1;transform:none}}
+#card .close{position:absolute;right:14px;top:12px;font-size:22px;color:var(--muted);width:32px;height:32px;border-radius:50%}
+#card .close:hover{background:#F3EBDF}
+#cardBody{overflow:auto;padding:20px 20px 24px}
+.ch{display:flex;gap:13px;align-items:flex-start;margin-bottom:12px;padding-right:30px}
+.ch .icon{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;font-size:22px;flex-shrink:0}
+.ch h2{margin:3px 0 0;font-size:21px;font-weight:900;line-height:1.25}
+.lead{font-size:13px;color:#5C544C;line-height:1.7;margin:0 0 12px}
+.quote{border-left:3px solid var(--accent);background:#FBF3EA;border-radius:0 10px 10px 0;padding:9px 12px;font-size:13px;line-height:1.6;margin:0 0 12px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px}
+.chip{border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:11.5px;color:#5C544C;background:#fff;display:inline-flex;align-items:center;gap:5px}
+.sec{font-size:11px;font-weight:700;color:var(--muted);letter-spacing:.08em;margin:18px 0 8px;display:flex;align-items:center;gap:8px}
+.sec::after{content:"";flex:1;height:1px;background:var(--line)}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.stat{background:#FAF4EC;border-radius:12px;padding:9px 11px}
+.stat span{font-size:11px;color:var(--muted);display:block}
+.stat b{font-size:14px;display:block;margin-top:2px;word-break:break-word}
+.item{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:7px;background:#fff}
+.item .bullet{width:7px;height:7px;border-radius:50%;margin-top:6px;flex-shrink:0;background:var(--accent)}
+.item b{font-size:12.5px;font-weight:500;line-height:1.5;display:block;word-break:break-word}
+.item span{font-size:11px;color:var(--muted);display:block;margin-top:2px;word-break:break-word}
+.now{border-radius:16px;padding:14px;color:#fff;margin:4px 0 6px}
+.now .lbl{font-size:11px;opacity:.85;letter-spacing:.06em}
+.now .act{font-size:17px;font-weight:700;margin-top:5px;display:flex;gap:8px;align-items:center;word-break:break-word}
+.now .ago{font-size:11.5px;opacity:.85;margin-top:4px}
+.tl{position:relative;margin-left:8px;padding-left:16px;border-left:2px solid var(--line)}
+.tl .ev{position:relative;padding:0 0 12px}
+.tl .ev::before{content:"";position:absolute;left:-22px;top:4px;width:10px;height:10px;border-radius:50%;background:#fff;border:2px solid var(--faint)}
+.tl .ev:first-child::before{border-color:var(--accent);background:var(--accent)}
+.tl .ev b{font-size:12.5px;font-weight:500;display:block;word-break:break-word}
+.tl .ev span{font-size:11px;color:var(--muted)}
+.link{color:var(--accent);font-weight:700;cursor:pointer}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;font-size:12.5px}
+.kv span{color:var(--muted)} .kv b{font-weight:500;word-break:break-word}
+
+/* ── 左下：頁尾 ── */
+#foot{position:fixed;left:18px;bottom:16px;z-index:5;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#foot a,#foot .meta{background:var(--card);border-radius:999px;box-shadow:var(--shadow);padding:7px 13px;font-size:12px;color:var(--ink);text-decoration:none;display:flex;align-items:center;gap:7px}
+#foot a:hover{background:#fff}
+#liveDot{width:8px;height:8px;border-radius:50%;background:var(--grey)}
+#liveDot.ok{background:var(--green);box-shadow:0 0 0 0 rgba(63,165,106,.6);animation:pulse 2s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(63,165,106,.55)}70%{box-shadow:0 0 0 8px rgba(63,165,106,0)}100%{box-shadow:0 0 0 0 rgba(63,165,106,0)}}
+
+/* ── 日誌 ── */
+#log{position:fixed;right:378px;bottom:16px;width:330px;max-height:42vh;z-index:5;background:rgba(255,253,249,.97);border-radius:18px;box-shadow:var(--shadow);display:flex;flex-direction:column;overflow:hidden}
+#log .lh{padding:12px 16px 8px;display:flex;align-items:center}
+#log .lh b{font-size:13px}
+#log .lh button{margin-left:auto;color:var(--muted);font-size:18px}
+#logBody{overflow:auto;padding:0 10px 10px;font-size:12px}
+.le{display:flex;gap:8px;padding:6px;border-radius:8px;align-items:flex-start}
+.le:hover{background:#F5EDE2}
+.le time{font-family:var(--mono);font-size:10.5px;color:var(--faint);flex-shrink:0;margin-top:2px}
+.le div{line-height:1.5;word-break:break-word}
+
+#demoBadge{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:8;background:var(--ink);color:#fff;font-family:var(--mono);font-size:11px;letter-spacing:.2em;border-radius:999px;padding:6px 14px}
+#nogl{position:fixed;inset:0;display:grid;place-items:center;z-index:1;color:var(--muted);font-size:14px;text-align:center;padding:40px;background:var(--paper)}
+#loading{position:fixed;inset:0;z-index:20;display:grid;place-items:center;background:#CBE7EA;transition:opacity .6s}
+#loading div{font-family:var(--display);font-weight:800;color:var(--accent);font-size:26px;letter-spacing:.04em}
+#loading small{display:block;font-family:var(--body);font-size:12px;color:var(--muted);font-weight:500;margin-top:6px;text-align:center}
+#drawerHandle{display:none}
+
+/* ── 手機 ── */
+@media (max-width:760px){
+  #top{left:10px;top:10px;max-width:calc(100vw - 20px)}
+  #brand{padding:8px 12px}#brand .mark{font-size:21px}#brand .zh b{font-size:15px}#brand .zh span{display:none}
+  .pill button{min-width:38px;padding:5px 7px;font-size:10.5px}
+  #index{top:auto;left:0;right:0;width:auto;height:56vh;border-left:0;border-top:1px solid var(--line);border-radius:22px 22px 0 0;transform:translateY(calc(56vh - 64px));transition:transform .3s}
+  #index.open{transform:none}
+  #index .head{padding:8px 18px 8px}
+  #index .head .sub,#index h1{display:none}
+  #drawerHandle{display:block;width:44px;height:5px;border-radius:9px;background:#D8CDBF;margin:8px auto 4px}
+  #card{left:8px;right:8px;width:auto;top:auto;bottom:72px;max-height:58vh}
+  #foot{left:10px;bottom:76px;top:auto}
+  #foot a{display:none}
+  #foot .meta{padding:5px 10px;font-size:11px}
+  #demoBadge{left:auto;right:10px;transform:none;top:12px;font-size:10px;padding:5px 10px;letter-spacing:.1em}
+  #log{right:8px;left:8px;width:auto;bottom:72px;max-height:34vh}
+}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div id="labels"></div>
+<div id="loading"><div>HQ 群島<small>正在把島放進海裡…</small></div></div>
+
+<div id="top">
+  <div id="brand">
+    <div class="mark">HQ<small>ARCHIPELAGO</small></div>
+    <div class="zh"><b>五院一總部</b><span>一人公司的作業群島</span></div>
+  </div>
+  <div class="bar">
+    <div class="pill" id="todBar">
+      <button data-tod="dawn"><span class="i">🌅</span>晨</button>
+      <button data-tod="day"><span class="i">☀️</span>日</button>
+      <button data-tod="dusk"><span class="i">🌇</span>昏</button>
+      <button data-tod="night"><span class="i">🌙</span>夜</button>
+    </div>
+    <div class="pill" id="toolBar">
+      <button data-tool="names" class="on"><span class="i">🏷️</span>名牌</button>
+      <button data-tool="flow" class="on"><span class="i">📦</span>協作線</button>
+      <button data-tool="pause"><span class="i">⏸️</span>暫停</button>
+      <button data-tool="bird"><span class="i">🛰️</span>鳥瞰</button>
+      <button data-tool="log"><span class="i">📜</span>日誌</button>
+    </div>
+  </div>
+</div>
+
+<aside id="index">
+  <div id="drawerHandle"></div>
+  <div class="head">
+    <div class="kicker">The HQ Index</div>
+    <h1>五院一總部，都在這裡。</h1>
+    <div class="sub" id="idxSub">—</div>
+    <button id="inboxBtn"><div><b id="inboxTitle">🔔 —</b><span id="inboxSub">要你本人處理或裁決的事</span></div><span class="arrow">›</span></button>
+  </div>
+  <div class="tabs"><button data-tab="islands" class="on">六座島</button><button data-tab="people">在島上的人 <span id="pplCount">0</span></button></div>
+  <div id="indexBody"></div>
+</aside>
+
+<section id="card" class="hidden"><button class="close" id="cardClose" aria-label="關閉">×</button><div id="cardBody"></div></section>
+
+<div id="log" class="hidden"><div class="lh"><b>📜 日誌</b><button id="logClose" aria-label="關閉">×</button></div><div id="logBody"></div></div>
+
+<div id="foot">
+  <span class="meta"><span id="liveDot"></span><span id="liveText">連線中…</span></span>
+  <span class="meta" id="dataTime">資料 —</span>
+  <a href="hq-office.html">🏢 舊版辦公室</a>
+  <a href="hq-graph.html">🕸️ 關係圖</a>
+</div>
+<div id="demoBadge" class="hidden">DEMO · 假資料</div>
+<div id="nogl" class="hidden"></div>
+
+<script>
+  // scan.py 會把下一行的佔位整段換成資料（只換這一處）。直接開檔時＝null，前端用內建島設定照樣畫。
+  const EMBED = /*__DATA__*/null;
+  window.HQ_EMBED = EMBED;
+</script>
+<script>
+  // 保底（審查 2026-12-01）：3D 是 ES module——直接開檔（file://）瀏覽器會擋、連不到 cdn.jsdelivr.net 也載不起來；
+  // 這兩種情況都不要永遠卡在載入畫面，改成說明＋指向不需要伺服器與網路的 v4 辦公室。訊息全是固定字，不含資料。
+  (function () {
+    function explain(lines) {
+      var L = document.getElementById('loading');
+      if (!L) return;
+      var box = document.createElement('div');
+      box.style.cssText = 'max-width:460px;padding:24px;text-align:center;font-family:var(--body);color:#5C544C;font-size:14px;line-height:1.8';
+      lines.forEach(function (t) { var p = document.createElement('p'); p.textContent = t; box.appendChild(p); });
+      var a = document.createElement('a'); a.href = 'hq-office.html'; a.textContent = '改看舊版辦公室 ›';
+      a.style.cssText = 'color:#E8743B;font-weight:700';
+      box.appendChild(a);
+      L.replaceChildren(box);
+    }
+    if (location.protocol === 'file:') {
+      addEventListener('DOMContentLoaded', function () {
+        explain(['HQ 群島要從伺服器開：http://127.0.0.1:8123/（24/7 主機上常駐中）。', '直接開檔（file://）時瀏覽器不讓 3D 模組載入。']);
+      });
+      return;
+    }
+    setTimeout(function () {
+      if (!window.__hq) explain(['3D 模組 12 秒內沒有載起來——多半是連不到 cdn.jsdelivr.net（three.js 從那裡載）。', '重新整理再試一次；或先看不需要網路的舊版辦公室。']);
+    }, 12000);
+  })();
+</script>
+<script type="importmap">
+{ "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+<script type="module" src="islands/main.js"></script>
+</body>
+</html>

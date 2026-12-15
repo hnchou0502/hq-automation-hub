@@ -1,0 +1,21 @@
+{
+  "_說明": "展示用範例資料（虛構專案）。真實環境中這裡是儀表板的手工維護層：專案分群、關係連線、期限；燈號與現況由 scan.py 從 PORTFOLIO.md 解析。",
+  "groups": {
+    "hqops":   { "label": "總部／營運", "color": "#a3a3a3" },
+    "lab":     { "label": "實驗與自動化", "color": "#38bdf8" },
+    "notes":   { "label": "文件", "color": "#fb923c" }
+  },
+  "nodes": [
+    { "id": "demo-robot",     "label": "自走車（範例）",   "group": "lab",   "repo": "demo-robot" },
+    { "id": "demo-scheduler", "label": "量測排程（範例）", "group": "lab",   "repo": "demo-scheduler" },
+    { "id": "demo-notes",     "label": "筆記（範例）",     "group": "notes", "repo": "demo-notes" },
+    { "id": "hq",             "label": "hq 總部",          "group": "hqops", "repo": "hq",
+      "desc": "跨專案總覽與排程中樞（本儀表板所在地）" }
+  ],
+  "edges": [
+    { "source": "demo-scheduler", "target": "demo-robot", "label": "共用序列埠驅動" }
+  ],
+  "deadlines": [
+    { "label": "範例期限", "date": "2027-06-30" }
+  ]
+}
